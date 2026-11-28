@@ -201,6 +201,14 @@ def test_av2_is_offered_and_passed_as_is(gfx):
     assert f"/gfx:{gfx}" in build_args({"host": "h", "gfx": gfx}, "")
 
 
+def test_hevc_then_av1_is_offered_and_passed_as_is():
+    """The PO's H.265 entry (2026-11-28): one /gfx: with HEVC first, AV1 behind it, as written."""
+    assert "HEVC:i420,AV1" in app.GFX_CHOICES
+    args = build_args({"host": "h", "gfx": "HEVC:i420,AV1"}, "")
+    assert "/gfx:HEVC:i420,AV1" in args
+    assert not any(a.startswith(("/gfx-codec-order", "-gfx")) for a in args)
+
+
 def test_live_stats_pass_sdl_info():
     """Show live stats: the SDL3 client's overlay from the start (+sdl-info); off by default."""
     assert app.FIELDS["stats"] is False

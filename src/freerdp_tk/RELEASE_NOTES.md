@@ -7,6 +7,13 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 
 ## Unreleased
 
+- **H.265, then AV1.** *Display → Graphics codec* has a new *HEVC:i420,AV1*: the client
+  offers only H.265 and AV1, H.265 first, so a server that sends H.265 (the kit's Mac host)
+  uses it, and any other uses AV1. A client older than FreeRDP 20261128.6 offers both but
+  lets the server choose between them.
+- **(default) prefers H.265 too.** With *(default)*, a client from FreeRDP 20261128.6 on
+  offers H.265 first, then AV1, then AV2, so the kit's Mac host, which now sends H.265,
+  shows in H.265 without a click; other servers keep AV1.
 - Under the hood: the bundled client is FreeRDP 20261128.6 (rdp-release-kit 20261128.4).
 
 ## 20261128.4
