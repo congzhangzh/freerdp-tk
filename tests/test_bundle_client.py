@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 import io
+import re
 import subprocess
 import sys
 import tarfile
@@ -172,6 +173,29 @@ def test_an_old_lock_takes_the_release_from_the_file_names(tmp_path):
     assert bundle_client.lock_release(lock) == "20261106.3"
 
 
+def test_the_freerdp_version_comes_from_its_line_else_the_old_names(tmp_path):
+    lock = tmp_path / "client.lock"
+    lock.write_text("# head\n\n# release 20261129.1\n# freerdp 20261128.5\n"
+                    "ab  sdl3-freerdp-20261129.1-linux-x86_64.tar.xz\n", encoding="utf-8")
+    assert bundle_client.lock_freerdp(lock) == "20261128.5"
+    assert bundle_client.lock_release(lock) == "20261129.1"
+    assert bundle_client.read_lock(lock) == {"sdl3-freerdp-20261129.1-linux-x86_64.tar.xz": "ab"}
+    lock.write_text("# head\n\n# release 20261128.3\n"
+                    "ab  sdl3-freerdp-20261128.4-linux-x86_64.tar.xz\n", encoding="utf-8")
+    assert bundle_client.lock_freerdp(lock) == "20261128.4"
+
+
+def test_the_shipped_lock_names_its_freerdp():
+    assert re.fullmatch(r"\d{8}\.\d+", bundle_client.lock_freerdp())
+
+
+def test_a_pin_without_freerdp_is_refused(monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["bundle_client.py", "--pin", "20261129.1"])
+    with pytest.raises(SystemExit):
+        bundle_client.main()
+    assert "--pin needs --freerdp" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("intel", [True, False])
 def test_pin_takes_one_client_per_wheel_and_no_intel_mac(tmp_path, monkeypatch, intel):
     """The kit built macos-x86_64 until 20261122.6; a pin leaves it out, with or without it."""
@@ -182,9 +206,10 @@ def test_pin_takes_one_client_per_wheel_and_no_intel_mac(tmp_path, monkeypatch, 
     lock = tmp_path / "client.lock"
     lock.write_text("# head\n\n# release 20261122.5\nab  old\n", encoding="utf-8")
     monkeypatch.setattr(bundle_client, "LOCK", lock)
-    bundle_client.pin("20261122.6")
+    bundle_client.pin("20261122.6", "20261122.4")
     pinned = bundle_client.read_lock(lock)
     assert bundle_client.lock_release(lock) == "20261122.6"
+    assert bundle_client.lock_freerdp(lock) == "20261122.4"
     assert len(pinned) == len(bundle_client.PLATFORMS)
     assert not any("macos-x86_64" in name for name in pinned)
     assert lock.read_text(encoding="utf-8").startswith("# head\n\n")

@@ -2,7 +2,7 @@
 
     uv build
     python scripts/bundle_client.py dist/freerdp_tk-*-any.whl     # adds the wheels to dist/
-    python scripts/bundle_client.py --pin 20261106.3              # bump client.lock
+    python scripts/bundle_client.py --pin 20261106.3 --freerdp 20261106.1   # bump client.lock
 
 uvx then needs nothing else: an installer takes the wheel of its platform, and
 any platform without one (musl, glibc older than 2.34, a BSD) still gets the
@@ -74,7 +74,18 @@ def lock_release(path: Path = LOCK) -> str:
     return next(iter(read_lock(path))).split("-")[2]
 
 
-def pin(version: str) -> None:
+def lock_freerdp(path: Path = LOCK) -> str:
+    """The FreeRDP version of the pinned client: its `# freerdp` line. The kit's file
+    names carried that version until the kit named them by its own release
+    (sdl3-freerdp-<kit release>-<platform>, the owner, 2026-11-28); a lock without the
+    line is from before, and its names still say it."""
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("# freerdp "):
+            return line.split()[2]
+    return next(iter(read_lock(path))).split("-")[2]
+
+
+def pin(version: str, freerdp: str) -> None:
     sums = fetch(f"{KIT}/{version}/SHA256SUMS").decode()
     ends = tuple(PLATFORMS.values())
     lines = [line for line in sums.splitlines()
@@ -82,10 +93,10 @@ def pin(version: str) -> None:
     if len(lines) != len(PLATFORMS):
         sys.exit(f"release {version} has {len(lines)} clients, not {len(PLATFORMS)}")
     head = LOCK.read_text(encoding="utf-8").partition("\n\n")[0].rstrip()
-    LOCK.write_text(head + "\n\n" + f"# release {version}\n"
+    LOCK.write_text(head + "\n\n" + f"# release {version}\n" + f"# freerdp {freerdp}\n"
                     + "\n".join(sorted(lines, key=lambda s: s.split()[1])) + "\n",
                     encoding="utf-8")
-    print(f"{LOCK.name}: release {version}")
+    print(f"{LOCK.name}: release {version}, FreeRDP {freerdp}")
 
 
 def archive_members(data: bytes, name: str):
@@ -162,9 +173,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("wheel", nargs="?", type=Path, help="the plain wheel from uv build")
     parser.add_argument("--pin", metavar="RELEASE", help="write that kit release to client.lock")
+    parser.add_argument("--freerdp", metavar="VERSION",
+                        help="with --pin: the FreeRDP version that kit release carries")
     args = parser.parse_args()
     if args.pin:
-        return pin(args.pin)
+        if not args.freerdp:
+            parser.error("--pin needs --freerdp: the kit's file names no longer say it")
+        return pin(args.pin, args.freerdp)
     if not args.wheel:
         parser.error("name the wheel, or --pin a release")
     lock = read_lock()

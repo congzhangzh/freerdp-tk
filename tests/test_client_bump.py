@@ -136,3 +136,31 @@ def test_a_kit_release_with_the_same_client_is_no_bump(tmp_path):
     newer = lock(tmp_path / "newer", "20261115.9", "20261115.2", "cc")
     assert client_bump.same_client(old, rebuilt)  # same version, different hashes
     assert not client_bump.same_client(old, newer)
+
+
+def kit_named_lock(path, release, freerdp, digest):
+    """A lock of a kit that names its files by its own release (the owner, 2026-11-28)."""
+    path.write_text(f"# pins\n\n# release {release}\n# freerdp {freerdp}\n" + "".join(
+        f"{digest}{n}  sdl3-freerdp-{release}-{p}\n"
+        for n, p in enumerate(["linux-x86_64.tar.xz", "windows-x86_64.zip"])), encoding="utf-8")
+    return path
+
+
+def test_kit_named_files_compare_by_the_freerdp_line(tmp_path):
+    """Kit-named files differ every round: only the FreeRDP version decides, or every
+    kit round, pages only too, would publish a freerdp-tk release by itself."""
+    old = kit_named_lock(tmp_path / "old", "20261129.1", "20261128.5", "aa")
+    pages = kit_named_lock(tmp_path / "pages", "20261129.2", "20261128.5", "bb")
+    newer = kit_named_lock(tmp_path / "newer", "20261129.3", "20261129.1", "cc")
+    assert client_bump.same_client(old, pages)
+    assert not client_bump.same_client(old, newer)
+
+
+def test_the_switch_round_compares_old_names_with_the_new_line(tmp_path):
+    """The first kit-named pin meets a lock whose names still carry FreeRDP's version."""
+    old = tmp_path / "old"
+    old.write_text("# pins\n\n# release 20261128.3\n"
+                   "aa  sdl3-freerdp-20261128.4-linux-x86_64.tar.xz\n", encoding="utf-8")
+    assert client_bump.same_client(old, kit_named_lock(tmp_path / "a", "20261128.6", "20261128.4", "bb"))
+    assert not client_bump.same_client(old, kit_named_lock(tmp_path / "b", "20261128.6",
+                                                           "20261128.5", "bb"))

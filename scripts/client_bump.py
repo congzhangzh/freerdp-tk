@@ -36,13 +36,14 @@ BUMP_FILES = {"client.lock", "src/freerdp_tk/RELEASE_NOTES.md"}
 
 
 def same_client(old: Path, new: Path) -> bool:
-    """The two locks pin the same client: the same file names, which carry the FreeRDP
-    version (sdl3-freerdp-<version>-<platform>). Not the SHA-256s: the kit builds its
-    archives again every round, not byte for byte the same, so a round that changed
-    only its pages or demos has new hashes for the very client freerdp-tk has, and
-    must not make a freerdp-tk release (20261115.3 was one, rel-rdp-g1, 2026-11-15).
-    A rebuild of one FreeRDP version with other libraries waits for the next version."""
-    return set(bundle_client.read_lock(old)) == set(bundle_client.read_lock(new))
+    """The two locks pin the same client: the same FreeRDP version (bundle_client.
+    lock_freerdp). Not the SHA-256s: the kit builds its archives again every round, not
+    byte for byte the same, so a round that changed only its pages or demos has new
+    hashes for the very client freerdp-tk has, and must not make a freerdp-tk release
+    (20261115.3 was one, rel-rdp-g1, 2026-11-15). Not the file names either: they carry
+    the kit's release now, new every round. A rebuild of one FreeRDP version with other
+    libraries waits for the next version."""
+    return bundle_client.lock_freerdp(old) == bundle_client.lock_freerdp(new)
 
 
 def with_bump(text: str, release: str, freerdp: str) -> str:
