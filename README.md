@@ -169,8 +169,6 @@ Releases are published by GitHub Actions through [trusted publishing](https://do
 
 One-time setup:
 1. On PyPI, open *Your projects → Publishing → Add a new pending publisher* and enter: project `rdp-kit-client`, owner `congzhangzh`, repository `rdp-kit-client`, workflow `release.yml`, environment `pypi`.
-   The old name `freerdp-tk` (the alias in `alias/`, published by the same run) needs the same
-   publisher on its own project page, with the repository `rdp-kit-client`.
 2. On GitHub, create an environment named `pypi` (*Settings → Environments*).
 
 Each release after that:

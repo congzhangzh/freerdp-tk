@@ -103,10 +103,6 @@ jobs:
       - name: The commit, inside the package
         run: echo "$GITHUB_SHA" > src/rdp_kit_client/COMMIT
       - run: uv build
-      # freerdp-tk, the old name: a thin wheel and sdist that install rdp-kit-client of
-      # the same version (alias/); published with it, so the old name never lags
-      - name: The old name's alias, freerdp-tk
-        run: uv build alias --out-dir dist
       # The plain wheel stays, for what no wheel below fits (musl, an older glibc).
       - name: Add one wheel per platform with the FreeRDP client inside
         run: uv run --no-project python scripts/bundle_client.py dist/rdp_kit_client-*-any.whl
@@ -147,27 +143,6 @@ jobs:
           m = about.read_manifest(str(a.BUNDLED))
           assert m and m.release and m.kit_release, m
           print('About:', about.build_commit(), m.release, m.kit_release, m.kit_commit)
-          "
-
-      # The old name: freerdp-tk installs this release of rdp-kit-client, says the new
-      # name in --version, and import freerdp_tk.app runs rdp-kit-client's own file.
-      # Through Python: on Windows the freerdp-tk command is a GUI program, with no output.
-      - name: The alias freerdp-tk installs and forwards to rdp-kit-client
-        shell: bash
-        run: |
-          version=$(ls dist/rdp_kit_client-*-any.whl | sed -E 's/.*rdp_kit_client-([^-]+)-.*/\1/')
-          uv run --isolated --no-project --find-links dist --with "freerdp-tk==$version" python -c "
-          import sys, contextlib, io, importlib.metadata as md
-          assert md.version('freerdp-tk') == md.version('rdp-kit-client') == '$version'
-          import freerdp_tk, freerdp_tk.app, rdp_kit_client, rdp_kit_client.app as a
-          assert freerdp_tk.app.__file__ == a.__file__, (freerdp_tk.app.__file__, a.__file__)
-          from freerdp_tk import alias
-          sys.argv = ['freerdp-tk', '--version']
-          out = io.StringIO()
-          with contextlib.redirect_stdout(out):
-              alias.main()
-          print(out.getvalue())
-          assert 'rdp-kit-client' in out.getvalue() and '$version' in out.getvalue()
           "
 
   publish:

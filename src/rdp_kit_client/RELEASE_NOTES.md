@@ -7,6 +7,9 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 
 ## Unreleased
 
+- **freerdp-tk stops here.** The old name stays at 20261129.1 and gets no newer versions: use
+  `uvx rdp-kit-client` (or `uv tool install rdp-kit-client`) instead. Your connections,
+  settings and passwords come along, from any freerdp-tk version.
 - Under the hood: the bundled client is FreeRDP 20261129.1 (rdp-release-kit 20261129.2).
 
 ## 20261129.1

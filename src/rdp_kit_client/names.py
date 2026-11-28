@@ -19,7 +19,7 @@ APP = "rdp-kit-client"  # the command, the package, the config folder, the keyri
 NAME = "RDP Kit Client"  # what the window and its dialogs are called, in every language
 OLD_APP = "freerdp-tk"  # the name until 20261128.5
 ENV, OLD_ENV = "RDP_KIT_CLIENT_", "FREERDP_TK_"
-STARTED_AS = ENV + "STARTED_AS"  # set by the freerdp-tk command, the old name's alias
+STARTED_AS = ENV + "STARTED_AS"  # set by the freerdp-tk command (the alias, 20261129.1 only)
 NOTICE_SHOWN = "freerdp-tk-notice-shown"  # in config_dir(): the alias's notice, once per user
 
 

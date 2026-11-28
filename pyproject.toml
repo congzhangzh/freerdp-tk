@@ -41,7 +41,7 @@ rdp-kit-client = "rdp_kit_client.start:main"
 source = "vcs"
 
 [tool.hatch.build.targets.sdist]
-exclude = [".github", "alias"]  # alias/: freerdp-tk, built on its own
+exclude = [".github"]
 
 [dependency-groups]
 test = ["pytest>=8"]
