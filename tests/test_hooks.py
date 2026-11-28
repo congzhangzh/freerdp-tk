@@ -99,7 +99,7 @@ def test_failing_before_command_stops_the_connection(make_ui, fake_client, home)
 
 
 def test_ssh_tunnel_preset(make_ui, fake_client, monkeypatch):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     monkeypatch.setattr(app.simpledialog, "askstring", lambda *a, **k: "me@bastion")
     ui = make_ui()
     ui._ssh_tunnel()

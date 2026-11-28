@@ -45,7 +45,7 @@ jobs:
         env:
           PYTHONPATH: src
           XDG_RUNTIME_DIR: /tmp/xdg
-          FREERDP_TK_REAL_KEYRING: "1"
+          RDP_KIT_CLIENT_REAL_KEYRING: "1"
 
   desktop:
     strategy:
@@ -55,7 +55,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       UV_PYTHON_PREFERENCE: only-managed
-      FREERDP_TK_REAL_KEYRING: "1"
+      RDP_KIT_CLIENT_REAL_KEYRING: "1"
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7

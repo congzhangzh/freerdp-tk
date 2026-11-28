@@ -10,16 +10,16 @@ import pytest
 from keyring.backends import chainer, null
 from keyring.errors import KeyringLocked
 
-from freerdp_tk import credentials
-from freerdp_tk.credentials import CredentialError
+from rdp_kit_client import credentials
+from rdp_kit_client.credentials import CredentialError
 
 LAB = {"host": "RDP.example.com", "port": "", "user": "Alice", "domain": "LAB"}
 
 
 def test_key_names_the_account():
-    assert credentials.key(LAB) == ("freerdp-tk/lab\\alice@rdp.example.com:3389", "LAB\\Alice")
+    assert credentials.key(LAB) == ("rdp-kit-client/lab\\alice@rdp.example.com:3389", "LAB\\Alice")
     assert credentials.key({"host": " h ", "port": "3390", "user": "bob"}) == (
-        "freerdp-tk/bob@h:3390", "bob")
+        "rdp-kit-client/bob@h:3390", "bob")
 
 
 def test_no_key_without_host_or_user():

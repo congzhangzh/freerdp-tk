@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from freerdp_tk import app, i18n
-from freerdp_tk.app import build_args
+from rdp_kit_client import app, i18n
+from rdp_kit_client.app import build_args
 
 
 def test_minimal():
@@ -124,7 +124,7 @@ class FakeWindll:
         self.user32 = user32
 
 
-def test_windows_is_told_freerdp_tk_is_per_monitor_dpi_aware(monkeypatch):
+def test_windows_is_told_rdp_kit_client_is_per_monitor_dpi_aware(monkeypatch):
     import ctypes
     user32 = FakeUser32()
     monkeypatch.setattr(ctypes, "windll", FakeWindll(user32), raising=False)
@@ -237,7 +237,7 @@ def test_the_stats_keys_are_the_ones_the_client_reads(prefs, monkeypatch):
     assert prefs(None) == "Right Shift + I"  # no file: the client's defaults
     assert prefs({"SDL_Info": "SDL_SCANCODE_S"}) == "Right Shift + S"
     app.client_prefs_file().unlink()
-    app.move_client_hotkeys()  # what freerdp-tk writes when there is none
+    app.move_client_hotkeys()  # what rdp-kit-client writes when there is none
     assert app.stats_keys() == "Right Alt + Right Shift + I"
     monkeypatch.setattr(app, "IS_MAC", True)
     assert app.stats_keys() == "Right Option + Right Shift + I"

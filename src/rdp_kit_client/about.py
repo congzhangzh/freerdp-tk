@@ -1,8 +1,8 @@
-"""What About shows, read without Tk: freerdp-tk's own commit, and the MANIFEST that
+"""What About shows, read without Tk: rdp-kit-client's own commit, and the MANIFEST that
 the bundled client carries (what it was built from, and the kit release it came
 from). Nothing here guesses: what cannot be read is None, and About leaves it out.
 
-MANIFEST (rdp-release-kit, beside the client, freerdp_tk/client/MANIFEST in a wheel):
+MANIFEST (rdp-release-kit, beside the client, rdp_kit_client/client/MANIFEST in a wheel):
 
     sdl3-freerdp 20261114.3 for Linux x86_64, built 2026-11-15
     build environment: AlmaLinux 9.8 (Olive Jaguar), ldd (GNU libc) 2.34
@@ -26,7 +26,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-PROJECT = "https://github.com/congzhangzh/freerdp-tk"
+PROJECT = "https://github.com/congzhangzh/rdp-kit-client"
 KIT = "https://github.com/congzhangzh/rdp-release-kit"
 FREERDP = "https://github.com/congzhangzh/FreeRDP"  # the kit's FreeRDP, before MANIFEST had urls
 COMMIT_FILE = Path(__file__).with_name("COMMIT")  # written by release.yml before it builds
@@ -41,7 +41,8 @@ RELEASE = re.compile(r"^\d{8}\.\d+$")
 UPSTREAM_LINE = re.compile(r"^freerdp-upstream:\s+(\S+)\s+([0-9a-f]{40})\s+\+(\d+)"
                            r"(?:\s+(\d{4}-\d{2}-\d{2}))?\s*$")
 UPSTREAM = "https://github.com/FreeRDP/FreeRDP"
-NOT_THE_CLIENT = {"freerdp_tk", "python"}  # the kit's pack, not this client
+# the kit's pack, not this client (its MANIFEST says freerdp_tk until the kit takes the new name)
+NOT_THE_CLIENT = {"rdp_kit_client", "freerdp_tk", "python"}
 
 
 @dataclass
@@ -95,7 +96,7 @@ def parse_manifest(text: str) -> Manifest:
             if not line.strip() or not line[0].isspace():
                 break  # the sources end at the first blank or unindented line
             words = line.split()
-            if len(words) < 2 or words[1] == "needs":  # "freerdp_tk needs (its uv.lock): ..."
+            if len(words) < 2 or words[1] == "needs":  # "rdp_kit_client needs (its uv.lock): ..."
                 continue
             url = next((w for w in words[3:] if w.startswith(("https://", "http://"))), "")
             m.sources.append(Source(words[0], words[1], words[2] if len(words) > 2 else "", url))
@@ -165,7 +166,7 @@ def upstream_link(m: Manifest) -> str | None:
 
 
 def build_commit(timeout: float = 5) -> str | None:
-    """The commit this freerdp-tk was built from: COMMIT in the package (a release
+    """The commit this rdp-kit-client was built from: COMMIT in the package (a release
     writes it), else the git checkout it runs from. None when neither tells, never a
     guess. git is asked, so not on the Tk thread."""
     try:
@@ -174,7 +175,7 @@ def build_commit(timeout: float = 5) -> str | None:
             return sha
     except (OSError, UnicodeDecodeError):
         pass
-    root = Path(__file__).resolve().parents[2]  # src/freerdp_tk/about.py -> the checkout
+    root = Path(__file__).resolve().parents[2]  # src/rdp_kit_client/about.py -> the checkout
     if not (root / ".git").exists():
         return None
     try:

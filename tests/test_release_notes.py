@@ -3,7 +3,7 @@
 
 import re
 
-from freerdp_tk import app
+from rdp_kit_client import app
 
 
 def headings():
@@ -11,7 +11,7 @@ def headings():
 
 
 def test_the_package_carries_the_notes():
-    assert app.release_notes().startswith("# freerdp-tk release notes")
+    assert app.release_notes().startswith("# RDP Kit Client release notes")
 
 
 def test_sections_are_release_tags_newest_first():

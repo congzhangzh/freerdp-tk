@@ -1,10 +1,10 @@
 """Run a shell command so that it, and everything it starts, can be stopped for sure (POSIX).
 
-freerdp-tk runs this file as  python supervise.py <command>  and keeps a pipe
+rdp-kit-client runs this file as  python supervise.py <command>  and keeps a pipe
 to its stdin. The command's output passes straight through; when the command
 itself exits, a line EXIT_MARK + <code> follows. Whatever the command left
 running (a tunnel, a daemon) stays up until the pipe closes, because
-freerdp-tk asked for it or because freerdp-tk died, even from SIGKILL: the
+rdp-kit-client asked for it or because rdp-kit-client died, even from SIGKILL: the
 kernel closes a dead process's pipes. Then everything is stopped: SIGTERM,
 then SIGKILL after GRACE seconds, until nothing is left.
 
@@ -24,7 +24,7 @@ import sys
 import threading
 import time
 
-EXIT_MARK = "\x1efreerdp-tk exit "
+EXIT_MARK = "\x1erdp-kit-client exit "
 GRACE = 3.0  # seconds between SIGTERM and SIGKILL
 PR_SET_CHILD_SUBREAPER = 36
 
@@ -110,7 +110,7 @@ def main():
             done.set()
 
     def watch_stdin():
-        sys.stdin.buffer.read()  # returns at EOF: freerdp-tk closed the pipe, or died
+        sys.stdin.buffer.read()  # returns at EOF: rdp-kit-client closed the pipe, or died
         stop()
 
     threading.Thread(target=watch_stdin, daemon=True).start()
@@ -130,7 +130,7 @@ def main():
 
 
 def report(line: str):
-    """Tell freerdp-tk; if it is gone (a crash closes the pipe), carry on cleaning up."""
+    """Tell rdp-kit-client; if it is gone (a crash closes the pipe), carry on cleaning up."""
     try:
         print(line, flush=True)
     except (BrokenPipeError, ValueError):

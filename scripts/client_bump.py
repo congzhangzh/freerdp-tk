@@ -1,5 +1,5 @@
 """The plain-Python steps of .github/workflows/client-bump.yml: a green kit release
-reaches freerdp-tk without a person.
+reaches rdp-kit-client without a person.
 
     python scripts/client_bump.py same-client OLD_LOCK    # exit 0: client.lock pins the same client
     python scripts/client_bump.py notes RELEASE FREERDP   # the Unreleased "Under the hood" line
@@ -26,23 +26,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bundle_client  # noqa: E402  (beside this file)
 
 ROOT = Path(__file__).resolve().parent.parent
-NOTES = ROOT / "src" / "freerdp_tk" / "RELEASE_NOTES.md"
+NOTES = ROOT / "src" / "rdp_kit_client" / "RELEASE_NOTES.md"
 UNRELEASED = "## Unreleased"
 BUMP_LINE = "- Under the hood: the bundled client is FreeRDP {freerdp} (rdp-release-kit {release})."
 BUMP_RE = re.compile(r"- Under the hood: the bundled client is FreeRDP \S+ \(rdp-release-kit \S+\)\.$")
 TAG_RE = re.compile(r"^(\d{8})\.(\d+)$")
 VERSION_RE = re.compile(r"^\d{8}\.\d+$")  # a kit release and a FreeRDP version look alike
-BUMP_FILES = {"client.lock", "src/freerdp_tk/RELEASE_NOTES.md"}
+BUMP_FILES = {"client.lock", "src/rdp_kit_client/RELEASE_NOTES.md"}
 
 
 def same_client(old: Path, new: Path) -> bool:
     """The two locks pin the same client: the same FreeRDP version (bundle_client.
     lock_freerdp). Not the SHA-256s: the kit builds its archives again every round, not
     byte for byte the same, so a round that changed only its pages or demos has new
-    hashes for the very client freerdp-tk has, and must not make a freerdp-tk release
-    (20261115.3 was one, rel-rdp-g1, 2026-11-15). Not the file names either: they carry
-    the kit's release now, new every round. A rebuild of one FreeRDP version with other
-    libraries waits for the next version."""
+    hashes for the very client rdp-kit-client has, and must not make a rdp-kit-client
+    release (20261115.3 was one, rel-rdp-g1, 2026-11-15). Not the file names either: they
+    carry the kit's release now, new every round. A rebuild of one FreeRDP version with
+    other libraries waits for the next version."""
     return bundle_client.lock_freerdp(old) == bundle_client.lock_freerdp(new)
 
 
@@ -115,7 +115,7 @@ def client_only() -> tuple[bool, str]:
         return False, f"nothing since {tag}"
     for sha in commits:
         files = set(git("diff-tree", "--no-commit-id", "--name-only", "-r", sha).split())
-        diff = git("show", "--format=", "-U0", sha, "--", "src/freerdp_tk/RELEASE_NOTES.md")
+        diff = git("show", "--format=", "-U0", sha, "--", "src/rdp_kit_client/RELEASE_NOTES.md")
         if not is_bump_change(files, diff.splitlines()):
             subject = git("log", "-1", "--format=%h %s", sha).strip()
             return False, f"{subject} is not a client bump (since {tag})"

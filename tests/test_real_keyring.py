@@ -1,4 +1,4 @@
-"""The system keyring itself, not the in-memory one: only where FREERDP_TK_REAL_KEYRING is set.
+"""The system keyring itself, not the in-memory one: only where RDP_KIT_CLIENT_REAL_KEYRING is set.
 
 It writes a throwaway entry to the keyring of whoever runs it, so it is off
 by default. CI turns it on: Linux in an isolated D-Bus session with its own
@@ -14,11 +14,11 @@ import keyring
 import keyring.core
 import pytest
 
-from freerdp_tk import credentials
+from rdp_kit_client import credentials
 
 pytestmark = pytest.mark.skipif(
-    not os.environ.get("FREERDP_TK_REAL_KEYRING"),
-    reason="writes to the system keyring; set FREERDP_TK_REAL_KEYRING=1")
+    not os.environ.get("RDP_KIT_CLIENT_REAL_KEYRING"),
+    reason="writes to the system keyring; set RDP_KIT_CLIENT_REAL_KEYRING=1")
 
 EXPECTED = {"linux": "keyring.backends.SecretService.Keyring",
             "win32": "keyring.backends.Windows.WinVaultKeyring",
@@ -33,7 +33,7 @@ def system_keyring():
 
 @pytest.fixture
 def account():
-    v = {"host": "freerdp-tk-test.invalid", "user": f"test-{uuid.uuid4().hex[:8]}",
+    v = {"host": "rdp-kit-client-test.invalid", "user": f"test-{uuid.uuid4().hex[:8]}",
          "domain": "CI"}
     yield v
     credentials.forget(v)

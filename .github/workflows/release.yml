@@ -4,7 +4,7 @@
 # every push to main, in test.yml; publish waits for that run on the tag's commit and
 # needs it green (20261107.2 was published while its macOS test was red). A commit
 # never pushed to main has no such run, so its tag does not publish. Nor does a tag
-# whose release notes (src/freerdp_tk/RELEASE_NOTES.md) have no section of its own;
+# whose release notes (src/rdp_kit_client/RELEASE_NOTES.md) have no section of its own;
 # that section becomes the GitHub release, with the wheels, once PyPI has them.
 # client-bump.yml starts it by workflow_dispatch on the tag (`--ref <tag> -f tag=<tag>`):
 # a tag it pushes with GITHUB_TOKEN starts no workflow. Its test.yml runs are
@@ -86,9 +86,9 @@ jobs:
         if: ${{ !inputs.try }}
         run: |
           awk -v head="## $GITHUB_REF_NAME" '$0 == head {on = 1; next} /^## / {if (on) exit} on' \
-            src/freerdp_tk/RELEASE_NOTES.md > notes.md
+            src/rdp_kit_client/RELEASE_NOTES.md > notes.md
           if ! grep -q '[^[:space:]]' notes.md; then
-            echo "::error::src/freerdp_tk/RELEASE_NOTES.md has no section '## $GITHUB_REF_NAME'"
+            echo "::error::src/rdp_kit_client/RELEASE_NOTES.md has no section '## $GITHUB_REF_NAME'"
             exit 1
           fi
           cat notes.md
@@ -101,7 +101,7 @@ jobs:
       # About shows the commit a wheel was built from and links to it; hatch-vcs gives
       # only a short hash, and no commit at all on a tag (checked 2026-11-17)
       - name: The commit, inside the package
-        run: echo "$GITHUB_SHA" > src/freerdp_tk/COMMIT
+        run: echo "$GITHUB_SHA" > src/rdp_kit_client/COMMIT
       - run: uv build
       # The plain wheel stays, for what no wheel below fits (musl, an older glibc).
       - name: Add one wheel per platform with the FreeRDP client inside
@@ -132,13 +132,13 @@ jobs:
       - name: Install the wheel of this platform and start its client
         shell: bash
         run: |
-          version=$(ls dist/*-any.whl | sed -E 's/.*freerdp_tk-([^-]+)-.*/\1/')
-          uv run --isolated --no-project --find-links dist --with "freerdp-tk==$version" python -c "
-          import freerdp_tk, freerdp_tk.app as a
-          print(freerdp_tk.__version__, a.find_clients())
+          version=$(ls dist/*-any.whl | sed -E 's/.*rdp_kit_client-([^-]+)-.*/\1/')
+          uv run --isolated --no-project --find-links dist --with "rdp-kit-client==$version" python -c "
+          import rdp_kit_client, rdp_kit_client.app as a
+          print(rdp_kit_client.__version__, a.find_clients())
           assert str(a.BUNDLED) in a.find_clients(), 'this wheel has no client'
           assert a.client_major_version(str(a.BUNDLED)) == 3, a.client_start_error(str(a.BUNDLED))
-          from freerdp_tk import about
+          from rdp_kit_client import about
           assert about.build_commit() == '$GITHUB_SHA', about.build_commit()
           m = about.read_manifest(str(a.BUNDLED))
           assert m and m.release and m.kit_release, m
@@ -176,5 +176,5 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "freerdp-tk $GITHUB_REF_NAME"
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "RDP Kit Client $GITHUB_REF_NAME"
                --notes-file notes.md dist/*

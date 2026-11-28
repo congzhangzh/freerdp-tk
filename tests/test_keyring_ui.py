@@ -8,7 +8,7 @@ import keyring
 from keyring.backends import null
 from keyring.errors import KeyringLocked
 
-from freerdp_tk import app, credentials
+from rdp_kit_client import app, credentials
 from helpers import button, click, entry_for, log_text, pump, settle, type_into, widgets
 
 LAB = {"host": "rdp.example.com", "user": "alice"}

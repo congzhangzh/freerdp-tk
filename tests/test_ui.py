@@ -61,7 +61,7 @@ def test_save_and_reload_a_connection(make_ui, fake_client, home):
 
 def program(path):
     """An empty executable at path (with .exe on Windows)."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     path = path.with_name(path.name + app.EXE)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("", encoding="utf-8")
@@ -70,7 +70,7 @@ def program(path):
 
 
 def test_only_sdl_clients_are_found(home, monkeypatch):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     on_path = [program(home / "bin" / n) for n in ("xfreerdp3", "wfreerdp", "sdl-freerdp3")]
     build = home / "projects" / "FreeRDP" / "build" / "client"
     program(build / "SDL" / "SDL2" / "sdl2-freerdp")
@@ -81,7 +81,7 @@ def test_only_sdl_clients_are_found(home, monkeypatch):
 
 
 def test_the_first_folder_on_path_wins(home, monkeypatch):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     # a release's launcher puts its own bin/ before the system's folders;
     # its sdl-freerdp must come before the system's sdl-freerdp3, which
     # comes first by name
@@ -95,7 +95,7 @@ def test_the_first_folder_on_path_wins(home, monkeypatch):
 
 @pytest.mark.skipif(os.name == "nt", reason="symlinks need extra rights on Windows")
 def test_one_program_is_listed_once(home, monkeypatch):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     # merged /usr: /bin is a link to /usr/bin, and PATH has both
     real = program(home / "usr" / "bin" / "sdl-freerdp3")
     (home / "bin").symlink_to(home / "usr" / "bin")
@@ -106,7 +106,7 @@ def test_one_program_is_listed_once(home, monkeypatch):
 def test_the_client_in_the_wheel_comes_first(home, monkeypatch):
     """Auto tries the wheel's client before an installed one (a distribution's is
     often older); the installed one stays in the list, one pick away."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     own = program(home / "wheel" / "client" / "sdl-freerdp")
     monkeypatch.setattr(app, "BUNDLED", Path(own))
     monkeypatch.setenv("PATH", str(home / "bin"))
@@ -120,7 +120,7 @@ def test_auto_passes_over_a_wheel_client_that_cannot_start(make_ui, fake_client,
                                                           home):
     """The wheel's client first must not block a working installed one, on a
     system that lacks a library it needs."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     own = program(home / "wheel" / "client" / "sdl-freerdp")
     real = app.probe_client
     monkeypatch.setattr(app, "probe_client",
@@ -138,7 +138,7 @@ def test_auto_passes_over_a_wheel_client_that_cannot_start(make_ui, fake_client,
 
 
 def test_when_no_client_starts_connect_says_why(make_ui, fake_client, monkeypatch, home):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     own = program(home / "wheel" / "client" / "sdl-freerdp")
     monkeypatch.setattr(app, "probe_client", lambda c: (None, "no libpulse.so.0"))
     errors = []
@@ -151,7 +151,7 @@ def test_when_no_client_starts_connect_says_why(make_ui, fake_client, monkeypatc
 
 
 def test_auto_passes_over_an_old_client(make_ui, fake_client, monkeypatch, home):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     own = program(home / "wheel" / "client" / "sdl-freerdp")
     monkeypatch.setattr(app, "BUNDLED", Path(own))
     monkeypatch.setenv("FAKE_VERSION", "2.11.7")
@@ -170,7 +170,7 @@ def test_auto_passes_over_an_old_client(make_ui, fake_client, monkeypatch, home)
 
 
 def test_a_client_that_cannot_start_says_why(make_ui, fake_client, monkeypatch):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     errors = []
     monkeypatch.setattr(app.messagebox, "showerror", lambda title, text: errors.append(text))
     monkeypatch.setattr(app, "probe_client", lambda client: (None, "no libpulse.so.0"))
@@ -180,7 +180,7 @@ def test_a_client_that_cannot_start_says_why(make_ui, fake_client, monkeypatch):
 
 
 def test_an_old_client_is_refused(make_ui, fake_client, monkeypatch):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     errors = []
     monkeypatch.setattr(app.messagebox, "showerror", lambda title, text: errors.append(text))
     monkeypatch.setenv("FAKE_VERSION", "2.11.7")
@@ -197,7 +197,7 @@ def test_a_client_of_unknown_version_is_tried(make_ui, fake_client, monkeypatch)
     """A client whose /version cannot be read (too slow on a busy computer, or no
     version in its answer) is started all the same, with a word in the log: unknown
     is not old (kit run 41180196907 refused a FreeRDP 3 client that way)."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     errors = []
     monkeypatch.setattr(app.messagebox, "showerror", lambda title, text: errors.append(text))
     monkeypatch.setenv("FAKE_VERSION", "unknown")
@@ -213,7 +213,7 @@ def test_a_client_of_unknown_version_is_tried(make_ui, fake_client, monkeypatch)
 def test_auto_asks_an_unknown_client_once(make_ui, fake_client, monkeypatch):
     """Auto with a client it cannot tell: one /version per Connect, not one for auto
     and one more for Connect, since each can wait VERSION_TIMEOUT on the Tk thread."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     asked = []
     monkeypatch.setattr(app, "probe_client", lambda c: asked.append(c) or (None, ""))
     ui = make_ui()
@@ -226,7 +226,7 @@ def test_auto_asks_an_unknown_client_once(make_ui, fake_client, monkeypatch):
 
 
 def test_auto_saved_by_an_older_version_is_still_auto(make_ui, fake_client):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     ui = make_ui()
     ui.store.parent.mkdir(parents=True, exist_ok=True)
     ui.store.write_text(json.dumps({"lab": {"host": "h", "client": app.OLD_AUTO}}),
@@ -235,16 +235,16 @@ def test_auto_saved_by_an_older_version_is_still_auto(make_ui, fake_client):
 
 
 def old_wheel_client(home):
-    """The client of an older freerdp-tk, in the folder uvx unpacked that release into."""
+    """The client of an older rdp-kit-client, in the folder uvx unpacked that release into."""
     site = home / ".cache" / "uv" / "archive-v0" / "CiSoZQU4" / "lib" / "site-packages"
-    return program(site / "freerdp_tk" / "client" / "sdl-freerdp")
+    return program(site / "rdp_kit_client" / "client" / "sdl-freerdp")
 
 
 def test_a_wheel_client_is_saved_as_auto(home, monkeypatch):
-    """Any freerdp-tk's own client, this one's or an older release's, is auto: a path
+    """Any rdp-kit-client's own client, this one's or an older release's, is auto: a path
     into a release's folder would run that release's client after the next upgrade.
     A client the user chose elsewhere stays as chosen."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     own = program(home / "wheel" / "client" / "sdl-freerdp")
     monkeypatch.setattr(app, "BUNDLED", Path(own))
     for auto in (old_wheel_client(home), own, f" {own} ", "", app.OLD_AUTO, app.AUTO):
@@ -252,14 +252,14 @@ def test_a_wheel_client_is_saved_as_auto(home, monkeypatch):
     build = program(home / "projects" / "FreeRDP" / "build" / "client" / "SDL" / "SDL3"
                     / "sdl-freerdp")
     for chosen in ("/usr/bin/sdl-freerdp3", "sdl-freerdp3", build,
-                   str(home / "freerdp_tk" / "sdl-freerdp")):
+                   str(home / "rdp_kit_client" / "sdl-freerdp")):
         assert app.saved_client(chosen) == chosen
 
 
 def test_a_client_saved_from_an_older_release_becomes_auto(make_ui, fake_client, home):
     """Seen on macOS (2026-11-12): profiles held the client of 20261106.3 in an old uv
     cache folder; it could not read the server's AV2 and the session closed at once."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     old = old_wheel_client(home)
     ui = make_ui()
     ui.store.parent.mkdir(parents=True, exist_ok=True)
@@ -270,7 +270,7 @@ def test_a_client_saved_from_an_older_release_becomes_auto(make_ui, fake_client,
     assert again.saved["lab"]["client"] == app.AUTO
     assert again.saved["mine"]["client"] == "/usr/bin/sdl-freerdp3"
     log = log_text(again)
-    assert f"'lab': its client {old} came with another freerdp-tk" in log
+    assert f"'lab': its client {old} came with another RDP Kit Client or freerdp-tk" in log
     assert "'mine'" not in log
     again.saved_list.selection_set(again.visible.index("lab"))
     again._on_select()
@@ -283,7 +283,7 @@ def test_a_client_saved_from_an_older_release_becomes_auto(make_ui, fake_client,
 def test_choosing_the_wheel_client_saves_auto(make_ui, fake_client, home, monkeypatch):
     """The Client list shows the wheel's client as its path; picking it must not save
     that path, which the next release would leave behind."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     own = program(home / "wheel" / "client" / "sdl-freerdp")
     monkeypatch.setattr(app, "BUNDLED", Path(own))
     ui = make_ui()
@@ -300,11 +300,11 @@ def test_choosing_the_wheel_client_saves_auto(make_ui, fake_client, home, monkey
     assert ui._resolve_client(app.AUTO) == own  # auto still runs it
 
 
-def test_the_window_is_called_freerdp_tk(home, monkeypatch):
+def test_the_window_is_called_rdp_kit_client(home, monkeypatch):
     """Not "FreeRDP": a window list then shows which window is this one, and the
     session's own window ("FreeRDP: host", which the kit's demo looks for) stays apart."""
     import tkinter as tk
-    from freerdp_tk import app
+    from rdp_kit_client import app
     titles = []
 
     def instead_of_the_loop(root):
@@ -316,12 +316,12 @@ def test_the_window_is_called_freerdp_tk(home, monkeypatch):
 
     monkeypatch.setattr(tk.Tk, "mainloop", instead_of_the_loop)
     app.main()
-    assert titles == [f"freerdp-tk {app.__version__}"]
+    assert titles == [f"RDP Kit Client {app.__version__}"]
 
 
 def test_about_shows_the_version_and_the_release_notes(make_ui):
     from tkinter import ttk
-    from freerdp_tk import app
+    from rdp_kit_client import app
     ui = make_ui()
     click(ui, button(ui, "About"))
     pump(ui, lambda: getattr(ui, "about", None) is not None)
@@ -334,7 +334,7 @@ def test_about_shows_the_version_and_the_release_notes(make_ui):
             walk(child)
 
     walk(ui.about)
-    assert f"freerdp-tk {app.__version__}" in labels
+    assert f"RDP Kit Client {app.__version__}" in labels
     assert "Client in use" in labels and "Runs on" in labels
     notes = app.show_text(ui.root, "Release notes", app.release_notes())
     text = next(c for c in notes.winfo_children()[0].winfo_children()
@@ -350,7 +350,7 @@ def test_a_choice_box_is_found_by_its_choices(make_ui):
     the form variable, so finding it by the form variable fails. In English the
     values are the choices themselves, and setting the box sets the form."""
     from tkinter import ttk
-    from freerdp_tk import app
+    from rdp_kit_client import app
     ui = make_ui()
 
     def boxes(widget):
@@ -366,7 +366,7 @@ def test_a_choice_box_is_found_by_its_choices(make_ui):
 
 
 def test_list_and_pick_monitors(make_ui, fake_client, monkeypatch):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     shown = []
 
     def pick(root, monitors, chosen, own):
@@ -391,7 +391,7 @@ def test_list_and_pick_monitors(make_ui, fake_client, monkeypatch):
 def test_several_monitors_as_one_big_screen(make_ui, fake_client):
     """The choice shows in the preview, and a saved connection from before it keeps
     separate screens, the old behaviour."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     ui = make_ui()
     ui._fill("old", {"host": "h", "multimon": True}, "")
     assert ui.vars["multimon_mode"].get() == app.SEPARATE
@@ -403,7 +403,7 @@ def test_several_monitors_as_one_big_screen(make_ui, fake_client):
 
 
 def test_no_monitors_listed(make_ui, fake_client, monkeypatch):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     errors = []
     monkeypatch.setattr(app.messagebox, "showerror", lambda title, text: errors.append(text))
     monkeypatch.setenv("FAKE_MONITORS", "listing 0 monitors:")
@@ -433,7 +433,7 @@ def closing_on_failure(ui, answer, failed):
 
 
 def test_the_monitor_dialog(make_ui):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     ui = make_ui()
     failed = []
     monitors = app.parse_monitors("  * [1] [A] 1920x1080\t+0+0\t100%\t2x\n"
@@ -466,7 +466,7 @@ def test_the_monitor_dialog(make_ui):
 
 def test_the_monitor_dialog_keeps_a_scale_it_cannot_pass(make_ui, monkeypatch):
     """A scale outside 50 to 400 says so and keeps the dialog open."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     ui = make_ui()
     errors = []
     monkeypatch.setattr(app.messagebox, "showerror",
@@ -497,7 +497,7 @@ def test_the_monitor_dialog_keeps_a_scale_it_cannot_pass(make_ui, monkeypatch):
 def test_show_live_stats_is_saved_per_connection(make_ui, fake_client, monkeypatch, mac, keys):
     """The Display tab's Show live stats passes +sdl-info, names the keys that show or
     hide the overlay in a session, and is kept with each saved connection."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     monkeypatch.setattr(app, "IS_MAC", mac)
     app.move_client_hotkeys()  # as main() does before the window
     ui = make_ui()
@@ -528,7 +528,7 @@ def test_show_live_stats_is_saved_per_connection(make_ui, fake_client, monkeypat
 
 
 def test_no_keys_shown_when_the_client_settings_cannot_be_read(make_ui):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     path = app.client_prefs_file()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("{ not json", encoding="utf-8")
@@ -544,7 +544,7 @@ def test_connect_says_when_the_client_has_no_live_stats(make_ui, fake_client, mo
                                                         home, bundled):
     """An older client stops on the unknown +sdl-info a second after it starts; its
     own help tells beforehand, so Connect says why instead."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     monkeypatch.setenv("FAKE_NO_STATS", "1")
     if bundled:  # a wheel's client to pick instead; it stays out of auto here
         own = program(home / "wheel" / "client" / "sdl-freerdp")
@@ -580,7 +580,7 @@ def test_video_decoding_and_its_gpu(make_ui, fake_client, monkeypatch):
     """Display: Video decoding (Hardware first | Software first) and the GPU under it,
     filled from the client's /codec-list as it opens; no GPU to pick with Software first,
     and a word when the client lists none."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     monkeypatch.setenv("FAKE_DECODERS", f"{NVIDIA}\n{AMD}")
     ui = make_ui()
     texts = [w.cget("text") for w in widgets(ui) if w.winfo_class() == "TLabel"]
@@ -627,7 +627,7 @@ def test_connect_says_when_the_client_cannot_choose_its_decoder(make_ui, fake_cl
                                                                 monkeypatch, home, bundled):
     """A client from before /codec-first would stop on it: Connect says why instead. The
     default passes nothing, so that client still connects with it."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     monkeypatch.setenv("FAKE_NO_CODEC_FIRST", "1")
     if bundled:
         own = program(home / "wheel" / "client" / "sdl-freerdp")
@@ -669,7 +669,7 @@ def test_the_live_view_shows_the_decoder_that_runs(make_ui, fake_client, monkeyp
     assert ui._launch("lab", {"host": "rdp.example.com"}, "s3cret!") is True
     session = ui.sessions[0]
     pump(ui, lambda: ui.decoder_note.cget("text"))
-    from freerdp_tk import app
+    from rdp_kit_client import app
     dot = app.GLYPHS["dot"]
     assert ui.running_list.get(0) == f"{session.label} {dot} {kind}"
     assert ui.decoder_note.cget("text") == f"{session.label}: {note}"
@@ -680,7 +680,7 @@ def test_the_live_view_shows_the_decoder_that_runs(make_ui, fake_client, monkeyp
 def test_the_hidpi_choice(make_ui, fake_client):
     """Display: HiDPI follows the OS by default and passes nothing; Pixels and Scale N %
     pass /sdl-hidpi, the scale only taken with Scale."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     ui = make_ui()
     preview = lambda: ui.preview.get("1.0", "end")
     texts = [w.cget("text") for w in widgets(ui) if w.winfo_class() == "TLabel"]
@@ -701,7 +701,7 @@ def test_the_hidpi_choice(make_ui, fake_client):
 
 
 def test_connect_says_when_the_hidpi_scale_cannot_be_passed(make_ui, fake_client, monkeypatch):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     errors = []
     monkeypatch.setattr(app.messagebox, "showerror", lambda title, text: errors.append(text))
     ui = make_ui()
@@ -716,7 +716,7 @@ def test_hidpi_reaches_the_client_unless_it_is_too_old(make_ui, fake_client, mon
                                                        old):
     """The client gets /sdl-hidpi; one from before it would stop on it, so it connects
     without, as before (every pixel), and the log says so."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     if old:
         monkeypatch.setenv("FAKE_NO_HIDPI", "1")
     ui = make_ui()
@@ -753,7 +753,7 @@ def test_the_live_view_shows_each_monitors_hidpi(make_ui, fake_client, monkeypat
     assert ui._launch("lab", {"host": "rdp.example.com"}, "s3cret!") is True
     session = ui.sessions[0]
     pump(ui, lambda: ui.hidpi_live.cget("text").count("(display") == 2)
-    from freerdp_tk import app
+    from rdp_kit_client import app
     dot = app.GLYPHS["dot"]
     assert ui.running_list.get(0) == f"{session.label} {dot} software {dot} {shown}"
     assert ui.hidpi_live.cget("text") == f"{session.label}: HiDPI {note}"
@@ -770,10 +770,10 @@ def test_a_new_monitor_dpi_rescales_the_window(make_ui):
     (its default maxsize), so 1200x900 came out 1028x749 on windows-latest. The fonts in
     points are worked out anew from Tk's scaling on X11 and Windows, where this runs (it
     passed on windows-latest); Tk on macOS sizes them in Quartz points whatever the scaling,
-    and freerdp-tk follows the DPI on Windows only."""
+    and rdp-kit-client follows the DPI on Windows only."""
     from tkinter import font
 
-    from freerdp_tk import app
+    from rdp_kit_client import app
     ui = make_ui()
     root = ui.root
     screen = (root.winfo_screenwidth(), root.winfo_screenheight())
@@ -803,7 +803,7 @@ def test_a_new_monitor_dpi_rescales_the_window(make_ui):
 def test_the_window_follows_its_monitor_dpi(make_ui, monkeypatch):
     """Windows: the window asks for its DPI every DPI_POLL_MS and rescales on a change;
     nothing off Windows."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     ui = make_ui()
     asked, changes = [], []
     dpis = iter([96, 96, 144, 144])
@@ -885,9 +885,9 @@ def test_live_stats_get_the_server_rows_unless_the_client_is_too_old(make_ui, fa
     ui = make_ui()
     assert ui._launch("demo", {"host": "rdp.example.com", "stats": True}, "s3cret!") is True
     session = ui.sessions[0]
-    from freerdp_tk import app
+    from rdp_kit_client import app
     dot = app.GLYPHS["dot"]
-    # where the overlay's server rows would be, freerdp-tk says why they are not
+    # where the overlay's server rows would be, rdp-kit-client says why they are not
     assert ui.running_list.get(0) == (f"{session.label} {dot} no server rows" if old
                                       else session.label)
     assert ui.rows_note.cget("text") == (
@@ -942,7 +942,7 @@ def test_the_camera_needs_a_client_with_the_channel(make_ui, fake_client, monkey
     """The client gets /dvc:rdpecam when its /buildconfig lists the camera channel; one
     without it connects without the camera, and the log and Running say so (never
     silent, never refused). The command preview shows what is sent."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     if old:
         monkeypatch.setenv("FAKE_NO_CAMERA", "1")
     monkeypatch.setenv("FAKE_SAY", "[INFO][fake] - session up")
@@ -975,7 +975,7 @@ def test_the_camera_is_not_tried_when_the_client_cannot_be_asked(make_ui, fake_c
     without the channel, given /dvc:rdpecam, does not connect at all (FreeRDP 20261127.3:
     "Failed to load channel rdpecam", ERRCONNECT_POST_CONNECT_FAILED). Running says "no
     camera"; the log says why; no "needs FreeRDP" note, as the client may be new."""
-    from freerdp_tk import app
+    from rdp_kit_client import app
     monkeypatch.setenv("FAKE_NO_BUILDCONFIG", "1")
     monkeypatch.setenv("FAKE_SAY", "[INFO][fake] - session up")
     monkeypatch.setenv("FAKE_STAY", "3")

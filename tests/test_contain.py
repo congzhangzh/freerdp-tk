@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from freerdp_tk.app import Helper
+from rdp_kit_client.app import Helper
 from helpers import alive
 
 LINUX, WIN = sys.platform.startswith("linux"), sys.platform == "win32"
@@ -107,14 +107,14 @@ def test_stop_ends_everything_it_started(tmp_path):
 
 
 LAUNCHER = """import sys, time
-from freerdp_tk.app import Helper
+from rdp_kit_client.app import Helper
 helper = Helper(sys.argv[1], contain=True)
 print("ready", flush=True)
 time.sleep(120)
 """
 
 
-def test_children_end_when_freerdp_tk_dies(tmp_path):
+def test_children_end_when_rdp_kit_client_dies(tmp_path):
     """The launcher is killed hard (SIGKILL / TerminateProcess): no code of ours runs."""
     launcher = subprocess.Popen([sys.executable, "-c", LAUNCHER, start(tmp_path)],
                                 stdout=subprocess.PIPE, text=True, encoding="utf-8",

@@ -1,4 +1,4 @@
-"""Drive the freerdp-tk window from a test.
+"""Drive the rdp-kit-client window from a test.
 
 Two ways to act on a widget, from the inside out:
 - Tk events (type_into, click): event_generate delivers key and mouse events

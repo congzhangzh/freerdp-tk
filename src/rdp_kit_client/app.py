@@ -1,4 +1,4 @@
-"""The freerdp-tk window: a small Tkinter launcher for the FreeRDP 3 SDL client.
+"""The rdp-kit-client window: a small Tkinter launcher for the FreeRDP 3 SDL client.
 
 Runs on Linux, Windows and macOS with the Python standard library and keyring.
 It keeps a list of saved connections, builds a FreeRDP command line from a
@@ -39,12 +39,12 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, font, messagebox, simpledialog, ttk
 
-from freerdp_tk import __version__, about, credentials, i18n
-from freerdp_tk.i18n import tr
-from freerdp_tk.supervise import EXIT_MARK, GRACE
+from rdp_kit_client import __version__, about, credentials, i18n
+from rdp_kit_client.i18n import tr
+from rdp_kit_client.names import NAME, adopt_old_config, config_dir, env, take_notice
+from rdp_kit_client.supervise import EXIT_MARK, GRACE
 
-APP = "freerdp-tk"
-PROJECT = "https://github.com/congzhangzh/freerdp-tk"
+PROJECT = "https://github.com/congzhangzh/rdp-kit-client"
 RELEASE_NOTES = Path(__file__).parent / "RELEASE_NOTES.md"  # in the wheel, so they work offline
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
@@ -60,7 +60,8 @@ BUILD_GLOB = "client/SDL/SDL3/*freerdp*"
 # The wheels of most platforms carry a client (scripts/bundle_client.py); a
 # source checkout and the plain wheel have none.
 BUNDLED = Path(__file__).parent / "client" / f"sdl-freerdp{EXE}"
-BUNDLED_TAIL = ("freerdp_tk", "client", f"sdl-freerdp{EXE}")  # where any wheel keeps it
+# where any wheel keeps it: this name's, and freerdp-tk's (the name until 20261128.2)
+BUNDLED_TAILS = {(package, "client", f"sdl-freerdp{EXE}") for package in ("rdp_kit_client", "freerdp_tk")}
 HOTKEY_PREFS = '{ "SDL_KeyModMask": ["KMOD_RALT", "KMOD_RSHIFT"] }\n'
 # Each entry goes to the client as /gfx:<entry>. AV1, AV2, HEVC: only clients built with them.
 # "HEVC:i420,AV1" (the PO, 2026-11-28): H.265 first, AV1 behind it where the server has no
@@ -133,16 +134,6 @@ BAD_PASSWORD = {132, 134, 154, 159}
 SUPERVISE = str(Path(__file__).with_name("supervise.py"))
 
 
-def config_dir() -> Path:
-    if IS_WIN:
-        base = Path(os.environ.get("APPDATA", Path.home()))
-    elif IS_MAC:
-        base = Path.home() / "Library" / "Application Support"
-    else:
-        base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-    return base / APP
-
-
 def client_prefs_file() -> Path:
     """The SDL client's own settings file. It is not config_dir(): the client
     keeps it under ~/.config on macOS too (winpr's XDG_CONFIG_HOME lookup)."""
@@ -168,7 +159,7 @@ def move_client_hotkeys() -> None:
 
 
 def is_bundled(choice: str) -> bool:
-    """A client choice that is the client of a freerdp-tk wheel: this one's, or
+    """A client choice that is the client of a rdp-kit-client wheel: this one's, or
     another's. uvx unpacks each release into a folder of its own in uv's cache,
     and the old folders stay, so a path saved into one of them keeps running the
     client of that old release, which a newer server may no longer understand."""
@@ -177,11 +168,11 @@ def is_bundled(choice: str) -> bool:
         return False
     path = Path(choice)
     tail = tuple(part.lower() for part in path.parts[-3:]) if IS_WIN else path.parts[-3:]
-    return tail == BUNDLED_TAIL or is_ours(choice)
+    return tail in BUNDLED_TAILS or is_ours(choice)
 
 
 def is_ours(client: str) -> bool:
-    """The client in this freerdp-tk's own wheel."""
+    """The client in this rdp-kit-client's own wheel."""
     try:
         return Path(client.strip()).samefile(BUNDLED)
     except OSError:
@@ -190,7 +181,7 @@ def is_ours(client: str) -> bool:
 
 def saved_client(choice: str) -> str:
     """What a client choice is saved as. A wheel's client is saved as auto, which
-    takes this freerdp-tk's own client first: a path would outlive the release.
+    takes this rdp-kit-client's own client first: a path would outlive the release.
     So is what older versions saved for auto ("" or OLD_AUTO)."""
     if choice.strip() in ("", OLD_AUTO) or is_bundled(choice):
         return AUTO
@@ -397,14 +388,14 @@ def find_clients() -> list[str]:
     """The client in the wheel, then SDL clients on PATH, then in local FreeRDP
     build trees: the order auto tries them in.
 
-    The wheel's client comes first: it is the one freerdp-tk was released and
+    The wheel's client comes first: it is the one rdp-kit-client was released and
     tested with, and a distribution's client is often older (no AV1, say). A
     client installed by hand stays one pick away, in the Client list. After it
     PATH decides: a client in an earlier folder comes before one in a later
     folder, whatever their names (the kit's pack puts its own bin/ first, and
     its sdl-freerdp must not lose to the system's sdl-freerdp3); CLIENT_NAMES
     orders the clients within one folder. Build trees are searched in
-    ~/projects/FreeRDP and in every source tree listed in $FREERDP_TK_TREES
+    ~/projects/FreeRDP and in every source tree listed in $RDP_KIT_CLIENT_TREES (or the old $FREERDP_TK_TREES)
     (separated like PATH).
     """
     found = [str(BUNDLED)] if BUNDLED.is_file() else []
@@ -412,7 +403,7 @@ def find_clients() -> list[str]:
         if folder:
             found += [p for p in (shutil.which(n, path=folder) for n in CLIENT_NAMES) if p]
     trees = [Path.home() / "projects" / "FreeRDP"]
-    extra = os.environ.get("FREERDP_TK_TREES", "").split(os.pathsep)
+    extra = env("TREES").split(os.pathsep)
     trees += [Path(t).expanduser() for t in extra if t]
     for tree in dict.fromkeys(trees):
         for build in sorted(tree.glob("build*")):
@@ -569,7 +560,7 @@ def dpi_at(x: int, y: int) -> int | None:
 
 def add_os_scales(monitors: list[dict]) -> list[dict]:
     """Fill in the OS scale the client did not give, on Windows from the monitor under the
-    middle of each one (the client's coordinates are pixels there, as freerdp-tk's once it
+    middle of each one (the client's coordinates are pixels there, as rdp-kit-client's once it
     is per-monitor DPI aware). Elsewhere it stays unknown."""
     if not IS_WIN:
         return monitors
@@ -586,7 +577,7 @@ PER_MONITOR_AWARE_V2 = -4  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
 
 
 def set_dpi_awareness() -> bool:
-    """Windows: tell it that freerdp-tk draws for each monitor's own DPI, so the window is
+    """Windows: tell it that rdp-kit-client draws for each monitor's own DPI, so the window is
     sharp at 150 % rather than drawn at 96 DPI and stretched. Before Tk starts: it reads the
     DPI once. True when it took; nothing off Windows, and a Windows before 10 (1703) without
     the call keeps the old blur."""
@@ -782,8 +773,8 @@ class Helper:
 
     contain=False: a plain process group, left running at the end (stop() is
     only for aborting). contain=True: everything it starts is stopped by stop(),
-    or if freerdp-tk dies. POSIX runs it under supervise.py; Windows puts it in
-    a job object that the kernel kills when freerdp-tk's handle to it closes.
+    or if rdp-kit-client dies. POSIX runs it under supervise.py; Windows puts it in
+    a job object that the kernel kills when rdp-kit-client's handle to it closes.
     """
 
     def __init__(self, command: str, contain: bool):
@@ -880,8 +871,8 @@ if IS_WIN:
         """Put a process started with CREATE_SUSPENDED in a new kill-on-close job, then resume it.
 
         Its children join the job as they are born and cannot leave it (no
-        breakaway allowed). Only freerdp-tk holds the job's handle: when that
-        closes, even because freerdp-tk crashed, the kernel ends the whole job.
+        breakaway allowed). Only rdp-kit-client holds the job's handle: when that
+        closes, even because rdp-kit-client crashed, the kernel ends the whole job.
         Returns None, after resuming, when the job cannot be set up.
         """
         handle = int(proc._handle)
@@ -991,7 +982,7 @@ def pick_monitors(root: tk.Tk, monitors: list[dict], chosen: list[str],
     pixels or scale:N, as the client names them). Returns their IDs and the own settings;
     None when cancelled. A setting saved for a monitor this computer does not list stays."""
     top = tk.Toplevel(root)
-    top.title(APP)
+    top.title(NAME)
     top.transient(root)
     top.resizable(False, False)
     frame = ttk.Frame(top, padding=12)
@@ -1040,7 +1031,7 @@ def pick_monitors(root: tk.Tk, monitors: list[dict], chosen: list[str],
         for i, _, shown, percent in rows:
             mode = back.get(shown.get(), SAME_AS_DEFAULT)
             if mode == SCALE and not scale_ok(percent.get()):
-                messagebox.showerror(APP, tr("Monitor {id}: the scale is a whole number from "
+                messagebox.showerror(NAME, tr("Monitor {id}: the scale is a whole number from "
                                              "50 to 400.", id=i), parent=top)
                 return
             if mode != SAME_AS_DEFAULT:
@@ -1080,7 +1071,7 @@ def ask_password(root: tk.Tk, prompt: str, remember: bool,
     remember comes back as it went in.
     """
     top = tk.Toplevel(root)
-    top.title(APP)
+    top.title(NAME)
     top.transient(root)
     top.resizable(False, False)
     frame = ttk.Frame(top, padding=12)
@@ -1166,7 +1157,7 @@ def client_says(client: str) -> str | None:
 
 
 class About(tk.Toplevel):
-    """Who this is and what it runs: freerdp-tk's version and commit, the client in
+    """Who this is and what it runs: rdp-kit-client's version and commit, the client in
     use (bundled or installed; for the bundled one, from MANIFEST, its FreeRDP release
     and commit, the kit release it came from, and under Details what it was built from),
     and what the window runs on. Each commit links to its page; Copy gives all of it as
@@ -1192,7 +1183,7 @@ class About(tk.Toplevel):
         heading = font.nametofont("TkDefaultFont").copy()
         heading.configure(size=heading.cget("size") + 4, weight="bold")
         self.heading_font = heading  # keep it alive with the window
-        ttk.Label(frame, text=f"{APP} {__version__}", font=heading).pack(anchor="w")
+        ttk.Label(frame, text=f"{NAME} {__version__}", font=heading).pack(anchor="w")
         ttk.Label(frame, text=tr("Remote desktops, low cost and high performance.")).pack(
             anchor="w")
         when = version_date(__version__)
@@ -1248,7 +1239,7 @@ class About(tk.Toplevel):
             self._row(tr("Program"), tr("<no client found>"))
         else:
             self._row(tr("Program"), about.home_as_tilde(self.client))
-            self._row(tr("Kind"), tr("bundled with freerdp-tk") if self.bundled
+            self._row(tr("Kind"), tr("bundled with RDP Kit Client") if self.bundled
                       else tr("installed on this computer"))
             m = self.manifest
             if m:
@@ -1354,7 +1345,7 @@ class About(tk.Toplevel):
 
     def report(self) -> str:
         """All of it as text, full commits, the home folder as ~: for a bug report."""
-        lines = [f"{APP} {__version__}" + (f" (commit {self.commit})" if self.commit else "")]
+        lines = [f"{NAME} {__version__}" + (f" (commit {self.commit})" if self.commit else "")]
         if not self.client:
             lines.append("client: none found")
         else:
@@ -1409,7 +1400,7 @@ def show_about(root: tk.Tk, client: str | None, core_fonts: bool | None = None) 
 def ask_unsaved(root: tk.Tk, question: str, changed: list[str]) -> str | None:
     """Ask what to do with changes that are about to go: "save", "discard", None to stay."""
     top = tk.Toplevel(root)
-    top.title(APP)
+    top.title(NAME)
     top.transient(root)
     top.resizable(False, False)
     frame = ttk.Frame(top, padding=12)
@@ -1626,6 +1617,7 @@ class App(ttk.Frame):
         super().__init__(root, padding=8)
         self.root = root
         core_fonts = self.core_fonts = use_glyphs(root)
+        adopted = adopt_old_config()  # freerdp-tk's connections, on the first start under this name
         self.settings_file = config_dir() / "settings.json"
         self.settings = self._load_settings()
         code, language_note = i18n.choose(self.settings.get("language", i18n.AUTO), core_fonts)
@@ -1640,7 +1632,7 @@ class App(ttk.Frame):
         self.password = tk.StringVar()
         self.filter = tk.StringVar()
         self.store = config_dir() / "profiles.json"
-        self.load_notes: list[str] = []  # what _load_saved changed, logged once the log is up
+        self.load_notes: list[str] = [adopted] if adopted else []  # logged once the log is up
         self.saved = self._load_saved()
         self.passwords: dict[str, str] = {}  # per saved connection, memory only
         self.sessions: list[Session] = []
@@ -1679,6 +1671,9 @@ class App(ttk.Frame):
             self._log(note)
         if language_note:
             self._log(language_note)
+        if take_notice():  # started as freerdp-tk: say the new name, once per user
+            self._log(tr(i18n.NOTICE))
+            print(i18n.NOTICE, file=sys.stderr)
         self.keyring.run(credentials.problem, lambda problem, _: self._keyring_checked(problem))
         self.after(100, self._drain_output)
         root.protocol("WM_DELETE_WINDOW", self._quit)
@@ -1763,7 +1758,7 @@ class App(ttk.Frame):
         # the HiDPI mode of each monitor of the newest session that said so
         self.hidpi_live = ttk.Label(left, text="", wraplength=200, justify="left")
         self.hidpi_live.pack(anchor="w", fill="x")
-        # live stats without the server's rows: the client is too old for them. freerdp-tk
+        # live stats without the server's rows: the client is too old for them. rdp-kit-client
         # cannot add a row to the client's own overlay, so it says so here, where Running is
         self.rows_note = ttk.Label(left, text="", wraplength=200, justify="left")
         self.rows_note.pack(anchor="w", fill="x")
@@ -1851,8 +1846,8 @@ class App(ttk.Frame):
         self._write_settings()
         coming = choice if choice in i18n.LANGUAGES else i18n.system_language() or "en"
         if coming != i18n.language:  # said in the language that is coming
-            messagebox.showinfo(APP, i18n.tr_in(
-                coming, "freerdp-tk shows this language the next time it starts."))
+            messagebox.showinfo(NAME, i18n.tr_in(
+                coming, "RDP Kit Client shows this language the next time it starts."))
 
     def _load_settings(self) -> dict:
         """The window's own settings (the language), apart from the saved connections."""
@@ -2085,7 +2080,7 @@ class App(ttk.Frame):
     def _ssh_tunnel(self):
         """The common case in one step: a SOCKS tunnel through an SSH jump host."""
         jump = simpledialog.askstring(
-            APP, tr("SSH jump host: user@host[:port], or a Host from ~/.ssh/config"),
+            NAME, tr("SSH jump host: user@host[:port], or a Host from ~/.ssh/config"),
             parent=self.root)
         if not jump or not jump.strip():
             return
@@ -2248,31 +2243,31 @@ class App(ttk.Frame):
         self._take(asked)
         unknown, client = asked["unknown"], asked["client"]
         if not client:
-            messagebox.showerror(APP, tr("{name}: no FreeRDP SDL client found. Install FreeRDP 3 "
+            messagebox.showerror(NAME, tr("{name}: no FreeRDP SDL client found. Install FreeRDP 3 "
                                          "with its SDL client, or choose one under Connection "
                                          "{arrow} Client.", name=name, arrow=GLYPHS["arrow"]))
             return False
         if client not in self.versions:
             error = unknown.get(client, "")
             if error:  # it cannot start at all, such as a library it lacks
-                messagebox.showerror(APP, tr("{name}: {client} did not start:\n{error}",
+                messagebox.showerror(NAME, tr("{name}: {client} did not start:\n{error}",
                                              name=name, client=client, error=error))
                 return False
             # tried anyway: a FreeRDP 2 client then fails on /args-from:stdin, in its
             # own words in the log, and the next Connect asks again
             self._log(f"{name}: could not tell {client}'s version; trying it "
-                      "(freerdp-tk needs FreeRDP 3)")
+                      "(RDP Kit Client needs FreeRDP 3)")
         if self.versions.get(client, 3) < 3:
-            messagebox.showerror(APP, tr("{name}: {client} is not a FreeRDP 3 client. freerdp-tk "
+            messagebox.showerror(NAME, tr("{name}: {client} is not a FreeRDP 3 client. RDP Kit Client "
                                          "passes the password on standard input "
                                          "(/args-from:stdin), which needs FreeRDP 3.",
                                          name=name, client=client))
             return False
         if not v["host"].strip():
-            messagebox.showerror(APP, tr("Enter a host to connect to."))
+            messagebox.showerror(NAME, tr("Enter a host to connect to."))
             return False
         if v["stats"] and not self._knows(client, STATS_ARG):
-            messagebox.showerror(APP, tr("{name}: {client} has no live stats. Untick Display "
+            messagebox.showerror(NAME, tr("{name}: {client} has no live stats. Untick Display "
                                          "{arrow} Show live stats, or pick the bundled client.",
                                          name=name, client=client, arrow=GLYPHS["arrow"])
                                  if BUNDLED.is_file() else
@@ -2293,7 +2288,7 @@ class App(ttk.Frame):
             self._log(f"{name}: {client} has no {SERVER_STATS_ARG} (FreeRDP 20261121.5 and "
                       "newer); live stats without the server's rows")
         if codec_first_args(v) and not self._knows(client, CODEC_FIRST):
-            messagebox.showerror(APP, tr("{name}: {client} cannot choose its video decoder. Set "
+            messagebox.showerror(NAME, tr("{name}: {client} cannot choose its video decoder. Set "
                                          "Display {arrow} Video decoding to Hardware first and "
                                          "its GPU to Automatic, or pick the bundled client.",
                                          name=name, client=client, arrow=GLYPHS["arrow"])
@@ -2304,7 +2299,7 @@ class App(ttk.Frame):
                                     name=name, client=client, arrow=GLYPHS["arrow"]))
             return False
         if v["hidpi"] == SCALE and not scale_ok(v["hidpi_scale"]):
-            messagebox.showerror(APP, tr("{name}: the HiDPI scale is a whole number from 50 to "
+            messagebox.showerror(NAME, tr("{name}: the HiDPI scale is a whole number from 50 to "
                                          "400.", name=name))
             return False
         if hidpi_args(v) and not self._knows(client, SDL_HIDPI):
@@ -2313,7 +2308,7 @@ class App(ttk.Frame):
                       "connecting without the HiDPI settings")
             v = {**v, "hidpi": FOLLOW_OS, "hidpi_monitors": ""}
         if asked["no_monitor"]:
-            messagebox.showerror(APP, tr("{name}: this desktop has no monitor right now (its "
+            messagebox.showerror(NAME, tr("{name}: this desktop has no monitor right now (its "
                                          "screen is 0x0), so the client has nowhere to show "
                                          "the remote desktop. Connect again once a monitor "
                                          "or a remote session is attached.", name=name))
@@ -2353,10 +2348,10 @@ class App(ttk.Frame):
             camera = has_camera is True
             args = build_args(v, password or "", values, server_stats, camera)
         except ValueError as e:
-            messagebox.showerror(APP, tr("{name}: extra arguments: {error}", name=name, error=e))
+            messagebox.showerror(NAME, tr("{name}: extra arguments: {error}", name=name, error=e))
             return False
         if any("\n" in a or "\r" in a for a in args):
-            messagebox.showerror(APP, tr("{name}: values must not contain line breaks.", name=name))
+            messagebox.showerror(NAME, tr("{name}: values must not contain line breaks.", name=name))
             return False
 
         shown = build_args(v, HIDDEN if password else "", values, server_stats, camera)
@@ -2503,7 +2498,7 @@ class App(ttk.Frame):
             return
         running = self.sessions
         if running and not messagebox.askyesno(
-                APP, tr("{count} session(s) still running. Close them and quit?", count=len(running))):
+                NAME, tr("{count} session(s) still running. Close them and quit?", count=len(running))):
             return
         for s in running:  # their after commands do not run: the window is going away
             s.stop()
@@ -2523,8 +2518,8 @@ class App(ttk.Frame):
             v["client"] = saved_client(client)
             if v["client"] != client and is_bundled(client) and not is_ours(client):
                 self.load_notes.append(
-                    f"'{name}': its client {client} came with another freerdp-tk; it uses "
-                    f"auto now, this freerdp-tk's own client (saved at the next Save)")
+                    f"'{name}': its client {client} came with another RDP Kit Client or freerdp-tk; it uses "
+                    f"auto now, this RDP Kit Client's own client (saved at the next Save)")
         return data
 
     def _write_saved(self, refresh: bool = True):
@@ -2646,7 +2641,7 @@ class App(ttk.Frame):
     def _save(self) -> bool:
         name = self.name.get().strip() or self.vars["host"].get().strip()
         if not name:
-            messagebox.showerror(APP, tr("Enter a name or a host first."))
+            messagebox.showerror(NAME, tr("Enter a name or a host first."))
             return False
         client = saved_client(self.vars["client"].get())
         if self.vars["client"].get() != client:  # the form shows what is saved
@@ -2669,7 +2664,7 @@ class App(ttk.Frame):
 
     def _delete(self):
         names = self._selected_names()
-        if names and messagebox.askyesno(APP, tr("Delete {names}?", names=", ".join(names))):
+        if names and messagebox.askyesno(NAME, tr("Delete {names}?", names=", ".join(names))):
             gone = [self.saved.pop(name) for name in names if name in self.saved]
             for name in names:
                 self.passwords.pop(name, None)
@@ -2698,7 +2693,7 @@ class App(ttk.Frame):
 
         def done(_, error):
             if error:
-                messagebox.showwarning(APP, tr("The password was not saved.\n\n{error}", error=error))
+                messagebox.showwarning(NAME, tr("The password was not saved.\n\n{error}", error=error))
             else:
                 self._log(f"saved the password of {k[1]} on {v['host'].strip()} "
                           "in the system keyring")
@@ -2730,7 +2725,7 @@ class App(ttk.Frame):
         """The Forget button: remove the saved password of the account in the form."""
         v = self._form()
         if not credentials.key(v):
-            messagebox.showerror(APP, tr("Enter the host and the user whose password to forget."))
+            messagebox.showerror(NAME, tr("Enter the host and the user whose password to forget."))
             return
         self.original["password"] = ""
         self.password.set("")
@@ -2761,7 +2756,7 @@ class App(ttk.Frame):
         give any its own HiDPI setting."""
         client = self._resolve_client(self.vars["client"].get())
         if not client:
-            messagebox.showerror(APP, tr("No FreeRDP SDL client found to list the monitors."))
+            messagebox.showerror(NAME, tr("No FreeRDP SDL client found to list the monitors."))
             return
         result = []
         thread = threading.Thread(target=lambda: result.append(list_monitors(client)),
@@ -2777,7 +2772,7 @@ class App(ttk.Frame):
             monitors, output = result[0]
             if not monitors:
                 self._log(f"{client} /list:monitor: {output or 'no output'}")
-                messagebox.showerror(APP, tr("The client found no monitors (the log has its "
+                messagebox.showerror(NAME, tr("The client found no monitors (the log has its "
                                              "output)."))
                 return
             chosen = re.findall(r"\d+", self.vars["monitors"].get())
@@ -2801,7 +2796,7 @@ def main():
     set_dpi_awareness()  # Windows, before Tk reads the DPI
     root = tk.Tk()
     match_tk_scaling(root)
-    root.title(f"{APP} {__version__}")  # not "FreeRDP": the session window's ("FreeRDP: host")
+    root.title(f"{NAME} {__version__}")  # not "FreeRDP": the session window's ("FreeRDP: host")
     root.minsize(760, 640)
     follow_dpi(root)  # Windows: a monitor of another scale, or the scale changed
     style = ttk.Style(root)

@@ -1,4 +1,4 @@
-"""About: the MANIFEST the bundled client carries, freerdp-tk's own commit, and the window."""
+"""About: the MANIFEST the bundled client carries, rdp-kit-client's own commit, and the window."""
 
 import json
 import subprocess
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from freerdp_tk import about
+from rdp_kit_client import about
 from helpers import button, click, pump, widgets
 
 FREERDP = "b91abbc81cba56af55cf54b2544b07cbeba9e61d"
@@ -19,9 +19,9 @@ build environment: AlmaLinux 9.8 (Olive Jaguar), ldd (GNU libc) 2.34
 sources (sources.lock):
   freerdp   20261114.3 {FREERDP}
   sdl3      3.4.18   {SDL}
-  freerdp_tk 20261112.1 8cd8eafdd1a36183ef7dc389888c93dd0e5f2b37
+  rdp_kit_client 20261112.1 8cd8eafdd1a36183ef7dc389888c93dd0e5f2b37
   python    3.13.17+20261021 f829adc9d888e76c8801b4799ed444188d35239fcae3a9808a99ec5cb0d8d92c
-  freerdp_tk needs (its uv.lock): cffi 2.1.1, keyring 25.7.0
+  rdp_kit_client needs (its uv.lock): cffi 2.1.1, keyring 25.7.0
 
 WITH_AAD=ON
 WITH_GFX_AV1=ON
@@ -153,7 +153,7 @@ def open_about(ui):
 
 
 def test_about_with_the_bundled_client(make_ui, home, monkeypatch, tmp_path):
-    from freerdp_tk import app
+    from rdp_kit_client import app
     own = home / "wheel" / "client" / "sdl-freerdp"
     own.parent.mkdir(parents=True)
     own.write_text("", encoding="utf-8")
@@ -168,18 +168,18 @@ def test_about_with_the_bundled_client(make_ui, home, monkeypatch, tmp_path):
     window = open_about(ui)
     pump(ui, lambda: window.commit is not None)
     found = links(window)
-    assert found["0213f32"] == f"https://github.com/congzhangzh/freerdp-tk/commit/0213f32{'1' * 33}"
+    assert found["0213f32"] == f"https://github.com/congzhangzh/rdp-kit-client/commit/0213f32{'1' * 33}"
     assert found["b91abbc"] == f"https://github.com/congzhangzh/FreeRDP/commit/{FREERDP}"
     assert found["rdp-release-kit 20261117.2"].endswith("/releases/tag/20261117.2")
     assert found["e462e7c"].endswith(f"/rdp-release-kit/commit/{KIT}")
     assert found["6dddcd3"] == f"https://github.com/FreeRDP/FreeRDP/commit/{UPSTREAM}"
     assert "(2026-11-13) + 59 of our commits" in labels(window)
     texts = labels(window)
-    assert f"freerdp-tk {app.__version__}" in texts and "bundled with freerdp-tk" in texts
+    assert f"RDP Kit Client {app.__version__}" in texts and "bundled with RDP Kit Client" in texts
     shown = str(Path("~", "wheel", "client", "sdl-freerdp"))  # \\ on Windows
     assert shown in texts  # the home folder as ~
     click(ui, button(window, "Details"))
-    assert "sdl3" in labels(window) and "freerdp_tk" not in labels(window)
+    assert "sdl3" in labels(window) and "rdp_kit_client" not in labels(window)
     assert f"sha256 {SDL[:12]}" in labels(window)  # a tarball digest: no commit, no link
     assert links(window)["github.com/libsdl-org/SDL"].endswith("SDL3-3.4.18.tar.gz")
     click(ui, button(window, "Copy"))

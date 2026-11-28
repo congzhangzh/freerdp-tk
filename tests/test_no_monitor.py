@@ -3,7 +3,7 @@ Xwayland screen is 0x0, and on Wayland SDL adds no display) gives the client
 nowhere to show the remote desktop. FreeRDP's SDL client then exits with 255 and
 says nothing; Connect says why instead."""
 
-from freerdp_tk import app
+from rdp_kit_client import app
 from helpers import button, click, entry_for, log_text, pump, type_into
 
 

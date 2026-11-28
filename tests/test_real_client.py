@@ -11,7 +11,7 @@ import socket
 
 import pytest
 
-from freerdp_tk import app
+from rdp_kit_client import app
 from helpers import button, click, entry_for, log_text, pump, type_into
 
 

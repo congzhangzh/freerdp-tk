@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from freerdp_tk import app
+from rdp_kit_client import app
 from helpers import (button, click, entry_for, has_xdotool, pump, settle, type_into, widgets,
                      xdo_click)
 

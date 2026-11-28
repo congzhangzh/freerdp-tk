@@ -8,14 +8,14 @@ from pathlib import Path
 import pytest
 from helpers import widgets
 
-from freerdp_tk import app, i18n
+from rdp_kit_client import app, i18n
 
 SOURCE = Path(app.__file__)
 
 
 def keys_in_source() -> set[str]:
     """The English texts the window passes to tr() and tr_in(), plus the list choices."""
-    keys = {app.PLACEHOLDERS, *app.SHOWN_CHOICES}
+    keys = {app.PLACEHOLDERS, *app.SHOWN_CHOICES, i18n.NOTICE}  # NOTICE: tr(i18n.NOTICE)
     for node in ast.walk(ast.parse(SOURCE.read_text(encoding="utf-8"))):
         if not isinstance(node, ast.Call):
             continue
@@ -69,7 +69,7 @@ def test_tr_fills_in_and_falls_back():
 @pytest.fixture
 def system(monkeypatch):
     """Set the system's language through the environment, as gettext reads it."""
-    monkeypatch.delenv("FREERDP_TK_LANG", raising=False)
+    monkeypatch.delenv("RDP_KIT_CLIENT_LANG", raising=False)
     for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES"):
         monkeypatch.delenv(var, raising=False)
     return lambda value: monkeypatch.setenv("LANG", value)
@@ -86,7 +86,7 @@ def test_choose(system, monkeypatch):
     assert i18n.choose(i18n.AUTO, core_fonts=True) == ("fr", "")
     system("de_DE.UTF-8")
     assert i18n.choose(i18n.AUTO, core_fonts=False) == ("en", "")
-    monkeypatch.setenv("FREERDP_TK_LANG", "zh")
+    monkeypatch.setenv("RDP_KIT_CLIENT_LANG", "zh")
     assert i18n.choose("fr", core_fonts=False) == ("zh", "")
 
 
@@ -137,7 +137,7 @@ def test_the_language_button(make_ui, home, monkeypatch):
     menu.invoke(labels.index(i18n.LANGUAGES["fr"]))
     settings = app.config_dir() / "settings.json"  # ~/Library/Application Support on macOS
     assert json.loads(settings.read_text(encoding="utf-8")) == {"language": "fr"}
-    assert told == ["freerdp-tk affichera cette langue à son prochain démarrage."]
+    assert told == ["RDP Kit Client affichera cette langue à son prochain démarrage."]
     assert ui.connect_button.cget("text") == "Connect"  # from the next start
     menu.invoke(labels.index("English"))  # the language it shows now: nothing to say
     assert json.loads(settings.read_text(encoding="utf-8")) == {"language": "en"} and len(told) == 1

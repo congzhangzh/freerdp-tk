@@ -3,7 +3,7 @@ requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
 
 [project]
-name = "freerdp-tk"
+name = "rdp-kit-client"
 dynamic = ["version"]
 description = "A small cross-platform Tkinter launcher for the FreeRDP 3 SDL remote desktop client"
 readme = "README.md"
@@ -27,13 +27,13 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/congzhangzh/freerdp-tk"
-Issues = "https://github.com/congzhangzh/freerdp-tk/issues"
+Homepage = "https://github.com/congzhangzh/rdp-kit-client"
+Issues = "https://github.com/congzhangzh/rdp-kit-client/issues"
 
 # A GUI script: on Windows it starts without a console window. start.py
 # checks for Tk before the window's module imports it.
 [project.gui-scripts]
-freerdp-tk = "freerdp_tk.start:main"
+rdp-kit-client = "rdp_kit_client.start:main"
 
 # The version comes from the git tag, which has no prefix: tag 0.2.0 builds 0.2.0
 # (the older tags v0.1.x build 0.1.x).
@@ -41,7 +41,7 @@ freerdp-tk = "freerdp_tk.start:main"
 source = "vcs"
 
 [tool.hatch.build.targets.sdist]
-exclude = [".github"]
+exclude = [".github", "alias"]  # alias/: freerdp-tk, built on its own
 
 [dependency-groups]
 test = ["pytest>=8"]

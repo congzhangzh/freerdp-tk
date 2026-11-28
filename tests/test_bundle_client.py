@@ -19,14 +19,14 @@ bundle_client = importlib.util.module_from_spec(spec)
 sys.modules["bundle_client"] = bundle_client
 spec.loader.exec_module(bundle_client)
 
-INFO = "freerdp_tk-1.2.3.dist-info"
+INFO = "rdp_kit_client-1.2.3.dist-info"
 
 
 def plain_wheel(folder: Path) -> Path:
-    wheel = folder / "freerdp_tk-1.2.3-py3-none-any.whl"
+    wheel = folder / "rdp_kit_client-1.2.3-py3-none-any.whl"
     with zipfile.ZipFile(wheel, "w") as z:
-        z.writestr("freerdp_tk/app.py", "pass\n")
-        z.writestr(f"{INFO}/METADATA", "Name: freerdp-tk\n")
+        z.writestr("rdp_kit_client/app.py", "pass\n")
+        z.writestr(f"{INFO}/METADATA", "Name: rdp-kit-client\n")
         z.writestr(f"{INFO}/WHEEL", "Root-Is-Purelib: true\nTag: py3-none-any\n")
         z.writestr(f"{INFO}/RECORD", "stale\n")
     return wheel
@@ -52,8 +52,8 @@ def zipped(files: dict[str, bytes]) -> bytes:
 
 KIT_FILES = {"top/MANIFEST": b"built from", "top/licenses/freerdp/LICENSE": b"apache",
              "top/licenses/python_linux_x86_64/LICENSE.txt": b"not shipped",
-             "top/licenses/freerdp_tk/needs/x/LICENSE": b"not shipped",
-             "top/python/bin/python3": b"not shipped", "top/freerdp-tk": b"not shipped"}
+             "top/licenses/rdp_kit_client/needs/x/LICENSE": b"not shipped",
+             "top/python/bin/python3": b"not shipped", "top/rdp-kit-client": b"not shipped"}
 
 
 def test_a_tar_gives_the_client_and_its_licences_only():
@@ -98,21 +98,21 @@ def test_the_mac_wheel_keeps_the_app_byte_for_byte_where_the_script_finds_it(tmp
     done = bundle_client.bundle(plain_wheel(tmp_path), "macosx_12_0_arm64", files, tmp_path)
     with zipfile.ZipFile(done) as z:
         mode = {i.filename: i.external_attr >> 16 for i in z.infolist()}
-        assert z.read("freerdp_tk/client/sdl-freerdp") == MAC_SCRIPT
+        assert z.read("rdp_kit_client/client/sdl-freerdp") == MAC_SCRIPT
         for path, body in MAC_APP.items():  # the app's signature covers these bytes
-            assert z.read("freerdp_tk/" + path) == body
+            assert z.read("rdp_kit_client/" + path) == body
         record = dict(line.split(",", 1) for line in z.read(f"{INFO}/RECORD").decode().split())
         assert set(record) == set(mode)
-    program = "freerdp_tk/FreeRDP.app/Contents/MacOS/sdl-freerdp"
-    assert mode["freerdp_tk/client/sdl-freerdp"] == mode[program] == 0o100755
-    assert mode["freerdp_tk/FreeRDP.app/Contents/Info.plist"] == 0o100644
+    program = "rdp_kit_client/FreeRDP.app/Contents/MacOS/sdl-freerdp"
+    assert mode["rdp_kit_client/client/sdl-freerdp"] == mode[program] == 0o100755
+    assert mode["rdp_kit_client/FreeRDP.app/Contents/Info.plist"] == 0o100644
     if sys.platform == "win32":
         return  # no sh to run the script with; the path above is the same
     with zipfile.ZipFile(done) as z:  # as an installer does: the files, with their modes
         z.extractall(tmp_path / "site")
     for path, bits in mode.items():
         (tmp_path / "site" / path).chmod(bits & 0o777)
-    ran = subprocess.run([str(tmp_path / "site/freerdp_tk/client/sdl-freerdp"), "/v:x"],
+    ran = subprocess.run([str(tmp_path / "site/rdp_kit_client/client/sdl-freerdp"), "/v:x"],
                          capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert (ran.returncode, ran.stdout) == (0, "the app: /v:x\n"), ran.stderr
 
@@ -120,15 +120,15 @@ def test_the_mac_wheel_keeps_the_app_byte_for_byte_where_the_script_finds_it(tmp
 def test_the_wheel_is_tagged_and_recorded(tmp_path):
     files = {"bin/sdl-freerdp": b"program", "MANIFEST": b"m", "licenses/a/LICENSE": b"l"}
     done = bundle_client.bundle(plain_wheel(tmp_path), "macosx_12_0_arm64", files, tmp_path)
-    assert done.name == "freerdp_tk-1.2.3-py3-none-macosx_12_0_arm64.whl"
+    assert done.name == "rdp_kit_client-1.2.3-py3-none-macosx_12_0_arm64.whl"
     with zipfile.ZipFile(done) as z:
         names = z.namelist()
         assert names[-1] == f"{INFO}/RECORD"  # installers expect dist-info at the end
-        assert z.read("freerdp_tk/client/sdl-freerdp") == b"program"
-        assert "freerdp_tk/client/licenses/a/LICENSE" in names
-        mode = z.getinfo("freerdp_tk/client/sdl-freerdp").external_attr >> 16
+        assert z.read("rdp_kit_client/client/sdl-freerdp") == b"program"
+        assert "rdp_kit_client/client/licenses/a/LICENSE" in names
+        mode = z.getinfo("rdp_kit_client/client/sdl-freerdp").external_attr >> 16
         assert mode & 0o111  # installers keep the executable bit from here
-        assert not z.getinfo("freerdp_tk/client/MANIFEST").external_attr >> 16 & 0o111
+        assert not z.getinfo("rdp_kit_client/client/MANIFEST").external_attr >> 16 & 0o111
         wheel_text = z.read(f"{INFO}/WHEEL").decode()
         assert "Tag: py3-none-macosx_12_0_arm64" in wheel_text
         assert "Root-Is-Purelib: false" in wheel_text
@@ -136,7 +136,7 @@ def test_the_wheel_is_tagged_and_recorded(tmp_path):
         assert "stale" not in record
         assert set(record) == set(names)
         digest = urlsafe_b64encode(hashlib.sha256(b"program").digest()).rstrip(b"=").decode()
-        assert record["freerdp_tk/client/sdl-freerdp"] == f"sha256={digest},7"
+        assert record["rdp_kit_client/client/sdl-freerdp"] == f"sha256={digest},7"
 
 
 def test_the_same_input_gives_the_same_wheel(tmp_path):

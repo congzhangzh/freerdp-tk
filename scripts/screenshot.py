@@ -17,7 +17,7 @@ os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp()  # keep real profiles out of 
 
 from PIL import ImageGrab  # noqa: E402
 
-from freerdp_tk import app  # noqa: E402
+from rdp_kit_client import app  # noqa: E402
 
 DEMO_CLIENTS = ["/usr/bin/sdl-freerdp3"]
 DEMO = {

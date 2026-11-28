@@ -101,7 +101,7 @@ class MemoryKeyring(KeyringBackend):
 @pytest.fixture(autouse=True)
 def memory_keyring(monkeypatch):
     """Every test gets an empty keyring of its own, never the real one."""
-    from freerdp_tk import credentials
+    from rdp_kit_client import credentials
     store = MemoryKeyring()
     keyring.set_keyring(store)
     monkeypatch.setattr(credentials, "SAFE", credentials.SAFE | {f"{__name__}.MemoryKeyring"})
@@ -111,8 +111,8 @@ def memory_keyring(monkeypatch):
 @pytest.fixture(autouse=True)
 def english(monkeypatch):
     """The window in English, whatever the language of the machine running the tests."""
-    from freerdp_tk import i18n
-    monkeypatch.setenv("FREERDP_TK_LANG", "en")
+    from rdp_kit_client import i18n
+    monkeypatch.setenv("RDP_KIT_CLIENT_LANG", "en")
     i18n.use("en")
     yield
     i18n.use("en")
@@ -125,7 +125,9 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Path.home() on Windows
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     monkeypatch.setenv("APPDATA", str(tmp_path / "cfg"))
-    monkeypatch.delenv("FREERDP_TK_TREES", raising=False)
+    monkeypatch.delenv("RDP_KIT_CLIENT_TREES", raising=False)
+    for old_name in ("FREERDP_TK_TREES", "FREERDP_TK_LANG", "RDP_KIT_CLIENT_STARTED_AS"):
+        monkeypatch.delenv(old_name, raising=False)  # the old names are read too
     return tmp_path
 
 
@@ -156,7 +158,7 @@ def make_ui(home):
     """Open the real window; call it once the PATH a test wants is in place."""
 
     def make():
-        from freerdp_tk import app
+        from rdp_kit_client import app
         root = tk.Tk()
         window = app.App(root)
         windows.append(window)

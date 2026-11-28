@@ -14,7 +14,7 @@ client_bump = importlib.util.module_from_spec(spec)
 sys.modules["client_bump"] = client_bump
 spec.loader.exec_module(client_bump)
 
-HEAD = "# freerdp-tk release notes\n\nIntro.\n\n"
+HEAD = "# rdp-kit-client release notes\n\nIntro.\n\n"
 OLD = "## 20261115.1\n\n- Something old.\n"
 
 
@@ -64,8 +64,8 @@ def repo(tmp_path, monkeypatch):
     if not shutil.which("git"):
         pytest.skip("needs git")
     root = tmp_path / "repo"
-    (root / "src" / "freerdp_tk").mkdir(parents=True)
-    notes = root / "src" / "freerdp_tk" / "RELEASE_NOTES.md"
+    (root / "src" / "rdp_kit_client").mkdir(parents=True)
+    notes = root / "src" / "rdp_kit_client" / "RELEASE_NOTES.md"
     notes.write_text(HEAD + OLD, encoding="utf-8")
     (root / "client.lock").write_text("# release 20261115.3\n", encoding="utf-8")
     (root / "README.md").write_text("readme\n", encoding="utf-8")
@@ -113,7 +113,7 @@ def test_a_ui_commit_since_the_tag_is_not_client_only(repo):
 
 def test_a_notes_line_by_hand_is_not_client_only(repo):
     root, commit, do_bump = repo
-    notes = root / "src" / "freerdp_tk" / "RELEASE_NOTES.md"
+    notes = root / "src" / "rdp_kit_client" / "RELEASE_NOTES.md"
     old = notes.read_text(encoding="utf-8")
     notes.write_text(client_bump.with_bump(old, "20261115.4", "20261114.3")
                      .replace("## Unreleased\n\n", "## Unreleased\n\n- Show live stats.\n"),

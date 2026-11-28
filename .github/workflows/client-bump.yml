@@ -1,9 +1,9 @@
-# Takes a green rdp-release-kit release into freerdp-tk without a person (聪哥, 2026-11-15).
+# Takes a green rdp-release-kit release into rdp-kit-client without a person (聪哥, 2026-11-15).
 #
 # The kit sends repository_dispatch "kit-release" (client_payload.release = its tag,
 # client_payload.freerdp = the FreeRDP version) only after every kit job, demos
 # included, is green. That kit round is the real connect with this client: its
-# freerdp-tk demo logs in to a server. Here the tests connect only to a closed local
+# rdp-kit-client demo logs in to a server. Here the tests connect only to a closed local
 # port (tests/test_real_client.py), no server, so this must never be sent for a kit
 # release that is not fully green.
 #
@@ -81,7 +81,7 @@ jobs:
           name: bump
           path: |
             client.lock
-            src/freerdp_tk/RELEASE_NOTES.md
+            src/rdp_kit_client/RELEASE_NOTES.md
 
   check:
     needs: prepare
@@ -119,11 +119,11 @@ jobs:
         env:
           PYTHONPATH: src
           XDG_RUNTIME_DIR: /tmp/xdg
-          FREERDP_TK_REAL_KEYRING: "1"
+          RDP_KIT_CLIENT_REAL_KEYRING: "1"
       - name: The real-client test with the new client, as the wheels will carry it
         run: |
           set -o pipefail  # else the tee's exit hides a failing pytest
-          python3 scripts/client_bump.py unpack src/freerdp_tk/client
+          python3 scripts/client_bump.py unpack src/rdp_kit_client/client
           xvfb-run -a -s "-screen 0 1400x1000x24" \
             python3 -X warn_default_encoding -W error::EncodingWarning -m pytest -v -rs \
             tests/test_real_client.py | tee real.log
@@ -152,7 +152,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add client.lock src/freerdp_tk/RELEASE_NOTES.md
+          git add client.lock src/rdp_kit_client/RELEASE_NOTES.md
           git commit -m "Bundle the client of rdp-release-kit $RELEASE (FreeRDP $FREERDP)"
           git push origin HEAD:main  # refused when main moved since prepare: nothing lost
           echo "Pushed $(git rev-parse --short HEAD): rdp-release-kit $RELEASE (FreeRDP $FREERDP)." \
@@ -172,7 +172,7 @@ jobs:
           # the wheels' own clients started on every platform before the tag, not after
           # (20261128.1 was tagged, then its macOS wheel could not start its client)
           scripts/dispatch_and_wait.sh release.yml "$(git rev-parse HEAD)" -f try=true
-          git tag -a "$tag" -m "freerdp-tk $tag: the client of rdp-release-kit $RELEASE (FreeRDP $FREERDP)"
+          git tag -a "$tag" -m "rdp-kit-client $tag: the client of rdp-release-kit $RELEASE (FreeRDP $FREERDP)"
           git push origin "$tag"
           gh workflow run release.yml --ref "$tag" -f tag="$tag"
           echo "Tagged $tag ($why) and started release.yml." >> "$GITHUB_STEP_SUMMARY"

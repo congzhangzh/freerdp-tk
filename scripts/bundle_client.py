@@ -1,7 +1,7 @@
 """Make one wheel per platform with the FreeRDP SDL client inside.
 
     uv build
-    python scripts/bundle_client.py dist/freerdp_tk-*-any.whl     # adds the wheels to dist/
+    python scripts/bundle_client.py dist/rdp_kit_client-*-any.whl     # adds the wheels to dist/
     python scripts/bundle_client.py --pin 20261106.3 --freerdp 20261106.1   # bump client.lock
 
 uvx then needs nothing else: an installer takes the wheel of its platform, and
@@ -45,9 +45,9 @@ PLATFORMS = {
     "win_amd64": "windows-x86_64.zip",
     "win_arm64": "windows-aarch64.zip",
 }
-# The kit's licenses/ also covers the Python and the freerdp-tk it ships, which
-# do not come along here: uv brings the Python, the wheel is freerdp-tk itself.
-NOT_THE_CLIENT = re.compile(r"(python_|freerdp_tk)")
+# The kit's licenses/ also covers the Python and the rdp-kit-client it ships, which
+# do not come along here: uv brings the Python, the wheel is rdp-kit-client itself.
+NOT_THE_CLIENT = re.compile(r"(python_|rdp_kit_client|freerdp_tk)")  # freerdp_tk: the old name
 ZIP_TIME = (2020, 1, 1, 0, 0, 0)  # the same input gives the same wheel
 APP = "FreeRDP.app"  # macOS: the app the kit's bin/sdl-freerdp runs, from ../FreeRDP.app
 
@@ -133,7 +133,7 @@ def record_line(path: str, data: bytes) -> str:
 
 def bundle(wheel: Path, tag: str, files: dict[str, bytes], out: Path) -> Path:
     """The wheel again, tagged for one platform, with the client in
-    freerdp_tk/client/ (package data: a program in the wheel's scripts would make
+    rdp_kit_client/client/ (package data: a program in the wheel's scripts would make
     `uv tool install` refuse to overwrite an sdl-freerdp in ~/.local/bin)."""
     name, version = wheel.name.split("-")[:2]
     info = f"{name}-{version}.dist-info"
@@ -149,12 +149,12 @@ def bundle(wheel: Path, tag: str, files: dict[str, bytes], out: Path) -> Path:
     entries[f"{info}/WHEEL"] = text.replace("Root-Is-Purelib: true",
                                             "Root-Is-Purelib: false").encode()
     # the app goes beside client/, so that client/sdl-freerdp finds it at ../FreeRDP.app
-    client = {"freerdp_tk/client/" + Path(path).name if path in programs
-              else "freerdp_tk/" + path if path.startswith(APP + "/")
-              else "freerdp_tk/client/" + path: data for path, data in files.items()}
+    client = {"rdp_kit_client/client/" + Path(path).name if path in programs
+              else "rdp_kit_client/" + path if path.startswith(APP + "/")
+              else "rdp_kit_client/client/" + path: data for path, data in files.items()}
     # an app's programs are the files in Contents/MacOS/ (Apple's layout)
-    executable = {f"freerdp_tk/client/{Path(programs[0]).name}",
-                  *(p for p in client if p.startswith(f"freerdp_tk/{APP}/Contents/MacOS/"))}
+    executable = {f"rdp_kit_client/client/{Path(programs[0]).name}",
+                  *(p for p in client if p.startswith(f"rdp_kit_client/{APP}/Contents/MacOS/"))}
     ordered = [*sorted(p for p in {**entries, **client} if not p.startswith(info)),
                *sorted(p for p in entries if p.startswith(info))]
     merged = {**entries, **client}

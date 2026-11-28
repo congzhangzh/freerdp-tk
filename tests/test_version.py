@@ -1,6 +1,6 @@
 """client_major_version(): a client's major FreeRDP version, or None when it cannot
 be told. Unknown is not old: a busy computer can be slow to start a client, and a
-timeout once made freerdp-tk refuse a FreeRDP 3 client (kit run 41180196907)."""
+timeout once made rdp-kit-client refuse a FreeRDP 3 client (kit run 41180196907)."""
 
 import os
 import stat
@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from freerdp_tk import app
+from rdp_kit_client import app
 
 
 def fake_client(tmp_path, body: str):

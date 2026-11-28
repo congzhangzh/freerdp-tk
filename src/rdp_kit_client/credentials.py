@@ -1,7 +1,7 @@
 """Passwords in the system keyring: Credential Manager, Keychain, Secret Service or KWallet.
 
 Each credential is an entry of its own, named after the account it logs in to:
-service "freerdp-tk/<account>@<host>:<port>" (lowercase, port 3389 when empty)
+service "rdp-kit-client/<account>@<host>:<port>" (lowercase, port 3389 when empty)
 and username "<account>", where the account is DOMAIN\\user or just user. The
 key is the account, not the name of a saved connection: renaming a connection
 keeps its password, and two connections to one account share it.
@@ -14,6 +14,12 @@ the entries the native way (CredRead, libsecret, SecItemCopyMatching).
 Only the backends in SAFE are used, so a password never ends up in a plain
 file, whatever keyring is configured to prefer.
 
+freerdp-tk (this program's name until 20261128.2) kept them under
+"freerdp-tk/<account>@<host>:<port>". When the new name has no entry, load()
+reads the old one and saves a copy under the new name; the old entry stays
+(nothing of the old name is deleted, names.py). Only forget(), the user's own
+"forget this password", removes both: otherwise the old one would come back.
+
 A keyring call can block for long: an unlock prompt waits for the user, and a
 Secret Service that D-Bus cannot start takes its activation timeout (two
 minutes) to fail. Worker runs the calls on a thread of its own, so the window
@@ -25,7 +31,8 @@ import queue
 import sys
 import threading
 
-APP = "freerdp-tk"
+from rdp_kit_client.names import APP, OLD_APP
+
 DEFAULT_PORT = "3389"
 SAFE = {  # keyring backends that keep passwords in the system's own store
     "keyring.backends.Windows.WinVaultKeyring",
@@ -41,7 +48,7 @@ class CredentialError(Exception):
     """The system keyring could not be used; the message says why."""
 
 
-def key(v: dict) -> tuple[str, str] | None:
+def key(v: dict, app: str = APP) -> tuple[str, str] | None:
     """(service, username) for the connection settings v; None without a host or a user."""
     host, user = v.get("host", "").strip().lower(), v.get("user", "").strip()
     if not host or not user:
@@ -49,7 +56,7 @@ def key(v: dict) -> tuple[str, str] | None:
     domain = v.get("domain", "").strip()
     account = f"{domain}\\{user}" if domain else user
     port = v.get("port", "").strip() or DEFAULT_PORT
-    return f"{APP}/{account.lower()}@{host}:{port}", account
+    return f"{app}/{account.lower()}@{host}:{port}", account
 
 
 def _name(backend) -> str:
@@ -106,9 +113,24 @@ def problem() -> str:
 
 
 def load(v: dict) -> str | None:
-    """The saved password for v, None when there is none."""
-    k = key(v)
-    return _call(lambda b: b.get_password(*k)) if k else None
+    """The saved password for v, None when there is none. One saved by freerdp-tk
+    only is copied under the new name, best effort: the password is there anyway."""
+    k, old = key(v), key(v, OLD_APP)
+    if not k:
+        return None
+
+    def read(b):
+        password = b.get_password(*k)
+        if password is None:
+            password = b.get_password(*old)
+            if password is not None:
+                try:
+                    b.set_password(*k, password)
+                except Exception:  # noqa: BLE001 - read under the old name next time instead
+                    pass
+        return password
+
+    return _call(read)
 
 
 def save(v: dict, password: str):
@@ -125,10 +147,16 @@ def save(v: dict, password: str):
 
 
 def forget(v: dict):
-    """Remove the saved password for v, if there is one."""
+    """Remove the saved password for v, if there is one: under both names, or
+    load() would copy the old one back."""
     k = key(v)
     if k:
-        _call(lambda b: b.get_password(*k) is not None and b.delete_password(*k))
+        def remove(b):
+            for name in (k, key(v, OLD_APP)):
+                if b.get_password(*name) is not None:
+                    b.delete_password(*name)
+
+        _call(remove)
 
 
 def _call(action):

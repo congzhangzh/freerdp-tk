@@ -1,9 +1,19 @@
-# freerdp-tk release notes
+# RDP Kit Client release notes
 
 Newest first, one section per release tag `yyyymmdd.index`, the same version as on PyPI.
 Before a tag, rename "Unreleased" to that version: a release without its section stops
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
+
+## Unreleased
+
+- **freerdp-tk is now RDP Kit Client.** Install and run it as `rdp-kit-client`
+  (`uvx rdp-kit-client`). The old name still works: `freerdp-tk` now installs
+  rdp-kit-client of the same version, keeps the `freerdp-tk` command, and says the new name
+  once. On the first start, the saved connections and settings are copied from freerdp-tk's
+  folder, and a saved password is copied from freerdp-tk's keyring entry the first time it is
+  used; the old ones stay where they were (the README says where). `FREERDP_TK_LANG` and
+  `FREERDP_TK_TREES` still work, beside the new `RDP_KIT_CLIENT_LANG` and `RDP_KIT_CLIENT_TREES`.
 
 ## 20261128.5
 

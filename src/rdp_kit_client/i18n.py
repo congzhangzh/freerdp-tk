@@ -7,7 +7,7 @@ translated: the log stays English, so it can be searched and pasted into a
 bug report, and the client writes English there anyway.
 
 The language is picked once, before the window is built:
-$FREERDP_TK_LANG, else the choice under the language button (settings.json
+$RDP_KIT_CLIENT_LANG (or the old $FREERDP_TK_LANG), else the choice under the language button (settings.json
 in the config folder), else the system's language. A Tk that draws with X
 core fonts has no fonts for Chinese or Japanese, so there the system's
 language only counts when it is English or French; choosing one by hand
@@ -17,6 +17,8 @@ still works.
 import os
 import subprocess
 import sys
+
+from rdp_kit_client import names
 
 LANGUAGES = {  # code -> its name in the menu, readable in any font
     "en": "English",
@@ -80,7 +82,7 @@ def system_language() -> str:
 
 def choose(setting: str, core_fonts: bool) -> tuple[str, str]:
     """The language to show, and a line for the log when the system's one was passed over."""
-    forced = code_of(os.environ.get("FREERDP_TK_LANG", ""))
+    forced = code_of(names.env("LANG"))
     if forced:
         return forced, ""
     if setting in LANGUAGES:
@@ -98,8 +100,13 @@ def use(code: str) -> None:
     language = code if code in LANGUAGES else "en"
 
 
+# what the old name's command says, once per user (names.take_notice) and in freerdp-tk --version
+NOTICE = "freerdp-tk is now rdp-kit-client. This command still works; next time, run rdp-kit-client."
+
 TEXTS = {
     "zh": {
+        "freerdp-tk is now rdp-kit-client. This command still works; next time, run rdp-kit-client.":
+            "freerdp-tk 现在叫 rdp-kit-client。这个命令仍然可用；下次请运行 rdp-kit-client。",
         # dialogs
         "Full screen on these monitors:": "在这些显示器上全屏：",
         "monitor": "显示器",
@@ -165,8 +172,8 @@ TEXTS = {
         "Running": "运行中",
         "Log": "日志",
         "Same as the system": "跟随系统",
-        "freerdp-tk shows this language the next time it starts.":
-            "freerdp-tk 下次启动时会显示这种语言。",
+        "RDP Kit Client shows this language the next time it starts.":
+            "RDP Kit Client 下次启动时会显示这种语言。",
         # Connection
         "Name": "名称",
         "Client": "客户端",
@@ -242,7 +249,7 @@ TEXTS = {
         "Project": "项目",
         "Runs on": "运行环境",
         "Says": "自述",
-        "bundled with freerdp-tk": "随 freerdp-tk 附带",
+        "bundled with RDP Kit Client": "随 RDP Kit Client 附带",
         "development build": "开发版本",
         "installed on this computer": "安装在本机",
         "not known": "未知",
@@ -315,9 +322,9 @@ TEXTS = {
             "{name}：未找到 FreeRDP SDL 客户端。请安装带 SDL 客户端的 FreeRDP 3，"
             "或在“连接 {arrow} 客户端”中选择一个。",
         "{name}: {client} did not start:\n{error}": "{name}：{client} 没有启动：\n{error}",
-        "{name}: {client} is not a FreeRDP 3 client. freerdp-tk passes the password on "
+        "{name}: {client} is not a FreeRDP 3 client. RDP Kit Client passes the password on "
         "standard input (/args-from:stdin), which needs FreeRDP 3.":
-            "{name}：{client} 不是 FreeRDP 3 客户端。freerdp-tk 通过标准输入"
+            "{name}：{client} 不是 FreeRDP 3 客户端。RDP Kit Client 通过标准输入"
             "（/args-from:stdin）传递密码，这需要 FreeRDP 3。",
         "Enter a host to connect to.": "请输入要连接的主机。",
         "About": "关于",
@@ -360,6 +367,8 @@ TEXTS = {
         "off": "关闭",
     },
     "ja": {
+        "freerdp-tk is now rdp-kit-client. This command still works; next time, run rdp-kit-client.":
+            "freerdp-tk は rdp-kit-client になりました。このコマンドは引き続き使えます。次回からは rdp-kit-client を実行してください。",
         "Full screen on these monitors:": "次のモニターでフルスクリーン:",
         "monitor": "モニター",
         "no server rows":
@@ -423,8 +432,8 @@ TEXTS = {
         "Running": "実行中",
         "Log": "ログ",
         "Same as the system": "システムと同じ",
-        "freerdp-tk shows this language the next time it starts.":
-            "次回の起動から、freerdp-tk はこの言語で表示されます。",
+        "RDP Kit Client shows this language the next time it starts.":
+            "次回の起動から、RDP Kit Client はこの言語で表示されます。",
         "Name": "名前",
         "Client": "クライアント",
         "Host": "ホスト",
@@ -498,7 +507,7 @@ TEXTS = {
         "Project": "プロジェクト",
         "Runs on": "実行環境",
         "Says": "応答",
-        "bundled with freerdp-tk": "freerdp-tk に同梱",
+        "bundled with RDP Kit Client": "RDP Kit Client に同梱",
         "development build": "開発版",
         "installed on this computer": "このコンピューターにインストール済み",
         "not known": "不明",
@@ -567,9 +576,9 @@ TEXTS = {
             "{name}: FreeRDP SDL クライアントが見つかりません。SDL クライアント付きの FreeRDP 3 "
             "をインストールするか、「接続 {arrow} クライアント」で選んでください。",
         "{name}: {client} did not start:\n{error}": "{name}: {client} を起動できませんでした:\n{error}",
-        "{name}: {client} is not a FreeRDP 3 client. freerdp-tk passes the password on "
+        "{name}: {client} is not a FreeRDP 3 client. RDP Kit Client passes the password on "
         "standard input (/args-from:stdin), which needs FreeRDP 3.":
-            "{name}: {client} は FreeRDP 3 のクライアントではありません。freerdp-tk はパスワードを"
+            "{name}: {client} は FreeRDP 3 のクライアントではありません。RDP Kit Client はパスワードを"
             "標準入力（/args-from:stdin）で渡すので、FreeRDP 3 が必要です。",
         "Enter a host to connect to.": "接続先のホストを入力してください。",
         "About": "このアプリについて",
@@ -613,6 +622,8 @@ TEXTS = {
         "off": "オフ",
     },
     "fr": {
+        "freerdp-tk is now rdp-kit-client. This command still works; next time, run rdp-kit-client.":
+            "freerdp-tk s'appelle désormais rdp-kit-client. Cette commande fonctionne encore ; la prochaine fois, lancez rdp-kit-client.",
         "Full screen on these monitors:": "Plein écran sur ces écrans :",
         "monitor": "écran",
         "no server rows":
@@ -676,8 +687,8 @@ TEXTS = {
         "Running": "En cours",
         "Log": "Journal",
         "Same as the system": "Comme le système",
-        "freerdp-tk shows this language the next time it starts.":
-            "freerdp-tk affichera cette langue à son prochain démarrage.",
+        "RDP Kit Client shows this language the next time it starts.":
+            "RDP Kit Client affichera cette langue à son prochain démarrage.",
         "Name": "Nom",
         "Client": "Client",
         "Host": "Hôte",
@@ -751,7 +762,7 @@ TEXTS = {
         "Project": "Projet",
         "Runs on": "Fonctionne sur",
         "Says": "Se présente comme",
-        "bundled with freerdp-tk": "fourni avec freerdp-tk",
+        "bundled with RDP Kit Client": "fourni avec RDP Kit Client",
         "development build": "version de développement",
         "installed on this computer": "installé sur cet ordinateur",
         "not known": "inconnu",
@@ -820,9 +831,9 @@ TEXTS = {
             "{name} : aucun client FreeRDP SDL trouvé. Installez FreeRDP 3 avec son client SDL, "
             "ou choisissez-en un sous Connexion {arrow} Client.",
         "{name}: {client} did not start:\n{error}": "{name} : {client} n'a pas démarré :\n{error}",
-        "{name}: {client} is not a FreeRDP 3 client. freerdp-tk passes the password on "
+        "{name}: {client} is not a FreeRDP 3 client. RDP Kit Client passes the password on "
         "standard input (/args-from:stdin), which needs FreeRDP 3.":
-            "{name} : {client} n'est pas un client FreeRDP 3. freerdp-tk passe le mot de passe "
+            "{name} : {client} n'est pas un client FreeRDP 3. RDP Kit Client passe le mot de passe "
             "sur l'entrée standard (/args-from:stdin), ce qui demande FreeRDP 3.",
         "Enter a host to connect to.": "Saisissez l'hôte auquel se connecter.",
         "About": "À propos",
