@@ -6,10 +6,9 @@
 uvx rdp-kit-client
 ```
 
-*Formerly **freerdp-tk** (renamed 2026-11-28). `uvx freerdp-tk` and an installed `freerdp-tk`
-still work: that package now installs RDP Kit Client of the same version, and says the new
-name once. Your saved connections, settings and passwords come along on the first start
-([where the old ones stay](#where-things-are-kept)).*
+*Formerly **freerdp-tk** (renamed 2026-11-28). The freerdp-tk package stopped at 20261129.1;
+for newer versions use `uvx rdp-kit-client`. Your saved connections, settings and passwords
+come along on the first start ([where the old ones stay](#where-things-are-kept)).*
 
 - **Low cost:** free and open source (Apache-2.0), no account, no subscription. The wheel brings the FreeRDP client, Python with Tkinter and the keyring package, so there is nothing else to install.
 - **High performance:** FreeRDP 3's SDL client, with AV1 and AV2 (H.264 through the system on macOS and Windows). Tick *Show live stats* and the session shows its codec, frames per second, bandwidth and round trip.
