@@ -1,10 +1,10 @@
 # The other side: installing FreeRDP's shadow server
 
-freerdp-tk connects to any RDP server. To share a computer's own screen with it, the
+RDP Kit Client connects to any RDP server. To share a computer's own screen with it, the
 [rdp-release-kit](https://github.com/congzhangzh/rdp-release-kit) builds FreeRDP's **shadow
 server** for Linux, Windows and macOS, from the same FreeRDP as the bundled client. It shares
 the desktop that is already there (the one you see on that computer's screen), and sends it
-in AV2 to clients that offer it (freerdp-tk's bundled client, FreeRDP Web), AV1 to the others,
+in AV2 to clients that offer it (RDP Kit Client's bundled client, FreeRDP Web), AV1 to the others,
 and H.264 to the rest (Windows' own Remote Desktop client, most others) where the system has an
 encoder.
 
@@ -29,13 +29,13 @@ the release's `SHA256SUMS` has the checksums.
 
 RDP servers are a frequent target. The kit's server listens on **127.0.0.1:3388** only, on
 every OS (3389 stays free for the system's own RDP servers: Windows' Remote Desktop, GNOME
-Remote Desktop, xrdp). Keep it that way and reach it over SSH. In freerdp-tk: *Before / after →
+Remote Desktop, xrdp). Keep it that way and reach it over SSH. In RDP Kit Client: *Before / after →
 Fill in: SSH tunnel…*, with the server itself as the jump host; on the *Connection* tab,
 `127.0.0.1` as the *Host* and **3388 as the *Port*** (an empty *Port* means RDP's usual 3389,
 where the kit's server does not listen). The tunnel then opens on that computer's own
 loopback, and nothing but SSH is open to the network.
 
-Without freerdp-tk's tunnel, forward a local port yourself and connect freerdp-tk to
+Without RDP Kit Client's tunnel, forward a local port yourself and connect RDP Kit Client to
 `127.0.0.1`, *Port* 13388:
 
 ```sh
