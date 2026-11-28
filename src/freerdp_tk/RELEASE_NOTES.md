@@ -5,7 +5,7 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
-## Unreleased
+## 20261128.4
 
 - **H.265, then AV1.** *Display → Graphics codec* has a new *HEVC:i420,AV1*: the client
   offers only H.265 and AV1, H.265 first, so a server that sends H.265 (the kit's Mac host)
@@ -14,11 +14,9 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 - **(default) prefers H.265 too.** With *(default)*, a client from FreeRDP 20261128.6 on
   offers H.265 first, then AV1, then AV2, so the kit's Mac host, which now sends H.265,
   shows in H.265 without a click; other servers keep AV1.
-- Under the hood: the bundled client is FreeRDP 20261128.6 (rdp-release-kit 20261128.4).
-
-## 20261128.4
-
-- Under the hood: the bundled client is FreeRDP 20261128.4 (rdp-release-kit 20261128.3).
+- Under the hood: the bundled client is FreeRDP 20261128.6 (rdp-release-kit 20261128.4),
+  the first here that takes a */gfx:* list as an order of preference. (FreeRDP 20261128.4 was
+  bundled on main but never tagged: this release replaces it.)
 
 ## 20261128.3
 
