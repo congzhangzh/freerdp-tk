@@ -14,7 +14,7 @@ the entries the native way (CredRead, libsecret, SecItemCopyMatching).
 Only the backends in SAFE are used, so a password never ends up in a plain
 file, whatever keyring is configured to prefer.
 
-freerdp-tk (this program's name until 20261128.2) kept them under
+freerdp-tk (this program's name until 20261128.5) kept them under
 "freerdp-tk/<account>@<host>:<port>". When the new name has no entry, load()
 reads the old one and saves a copy under the new name; the old entry stays
 (nothing of the old name is deleted, names.py). Only forget(), the user's own

@@ -60,7 +60,7 @@ BUILD_GLOB = "client/SDL/SDL3/*freerdp*"
 # The wheels of most platforms carry a client (scripts/bundle_client.py); a
 # source checkout and the plain wheel have none.
 BUNDLED = Path(__file__).parent / "client" / f"sdl-freerdp{EXE}"
-# where any wheel keeps it: this name's, and freerdp-tk's (the name until 20261128.2)
+# where any wheel keeps it: this name's, and freerdp-tk's (the name until 20261128.5)
 BUNDLED_TAILS = {(package, "client", f"sdl-freerdp{EXE}") for package in ("rdp_kit_client", "freerdp_tk")}
 HOTKEY_PREFS = '{ "SDL_KeyModMask": ["KMOD_RALT", "KMOD_RSHIFT"] }\n'
 # Each entry goes to the client as /gfx:<entry>. AV1, AV2, HEVC: only clients built with them.
