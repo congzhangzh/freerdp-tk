@@ -1,0 +1,32 @@
+# freerdp-tk, the old name of rdp-kit-client (renamed 2026-11-28): a thin alias that
+# installs rdp-kit-client of the same version and keeps the freerdp-tk command and
+# the freerdp_tk module working. Built and published beside it by release.yml.
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[project]
+name = "freerdp-tk"
+dynamic = ["version", "dependencies"]
+description = "The old name of rdp-kit-client: installs it, and keeps the freerdp-tk command"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+authors = [{ name = "Cong Zhang" }]
+
+[project.urls]
+Homepage = "https://github.com/congzhangzh/rdp-kit-client"
+
+[project.gui-scripts]
+freerdp-tk = "freerdp_tk.alias:main"
+
+# The version is the repository's tag, the same as rdp-kit-client's
+[tool.hatch.version]
+source = "vcs"
+raw-options = { root = ".." }
+
+# dependencies = ["rdp-kit-client==<this version>"]: hatch_build.py
+[tool.hatch.metadata.hooks.custom]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/freerdp_tk"]
