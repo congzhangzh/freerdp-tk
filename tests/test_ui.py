@@ -1,6 +1,7 @@
 """The real window, driven like a user, with the fake client recording what it gets."""
 
 import json
+import sys
 import os
 from pathlib import Path
 
@@ -967,6 +968,55 @@ def test_the_camera_needs_a_client_with_the_channel(make_ui, fake_client, monkey
     ui.vars["camera"].set(True)
     pump(ui, lambda: "rdp.example.com" in ui.preview.get("1.0", "end"))
     assert ("/dvc:rdpecam" in ui.preview.get("1.0", "end")) is not old
+
+
+USB_DEVICES = [{"id": "0781:5583", "name": "SanDisk Ultra Fit", "kind": "storage",
+                "access": True},
+               {"id": "0403:6001", "name": "", "kind": "other", "access": False}]
+
+
+def usb_boxes(ui) -> dict:
+    return {w.cget("text"): w for w in widgets(ui) if w.winfo_class() == "TCheckbutton"
+            and w.master is ui.usb_rows}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the Windows client has no USB yet")
+@pytest.mark.parametrize("built", [True, False])
+def test_the_usb_list(make_ui, fake_client, monkeypatch, built):
+    """USB devices (preview): one tick per device, nothing ticked by default, saved as
+    vid:pid; the ticked ones go as one /usb:id. A client built without USB shows them greyed
+    out with the line that says why, and connects without them; the log says so."""
+    from rdp_kit_client import app
+    monkeypatch.setattr(app.usbdev, "list_devices", lambda: [dict(d) for d in USB_DEVICES])
+    if built:
+        monkeypatch.setenv("FAKE_USB", "1")
+    ui = make_ui()
+    ui._usb_refresh()
+    boxes = usb_boxes(ui)
+    assert sorted(boxes) == ["SanDisk Ultra Fit [storage] (0781:5583)",
+                             "Unknown device [other] (0403:6001)"]
+    assert ui.vars["usb"].get() == ""  # nothing ticked by default
+    texts = [w.cget("text") for w in widgets(ui) if w.winfo_class() == "TLabel"]
+    assert "Keyboards, mice, hubs and the startup disk are not listed." in texts
+    if not built:
+        pump(ui, lambda: str(usb_boxes(ui)["Unknown device [other] (0403:6001)"].cget(
+            "state")) == "disabled")
+        assert ui.usb_state_note.cget("text") == (
+            "This client was built without USB, so it can't share devices.")
+    ui.vars["usb"].set("0403:6001,0781:5583")
+    pump(ui, lambda: "rdp.example.com" in ui.preview.get("1.0", "end") or
+         ui.vars["host"].set("rdp.example.com") or False)
+    # the device without access gets its line, once ticked
+    texts = [w.cget("text") for w in widgets(ui) if w.winfo_class() == "TLabel"]
+    assert any(t.startswith("This computer doesn't let the client use this device yet") for t in
+               texts)
+    assert ui._launch("demo", {"host": "rdp.example.com", "usb": "0403:6001,0781:5583"},
+                      "s3cret!") is True
+    pump(ui, fake_client.exists)
+    usb_args = [a for a in sent(fake_client) if a.startswith("/usb")]
+    assert usb_args == (["/usb:id:0403:6001#0781:5583"] if built else [])
+    assert ("was built without USB; connecting without the USB devices" in log_text(ui)) is \
+        (not built)
 
 
 def udp_box(ui):

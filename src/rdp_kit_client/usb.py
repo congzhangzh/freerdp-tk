@@ -1,0 +1,227 @@
+"""The USB devices this computer could share with the remote desktop (FreeRDP's /usb:id).
+
+Each device is listed by the system's own name for it and a kind (storage, printer...).
+Never offered, so they can't be taken away by a slip: hubs, every keyboard and mouse (a USB
+HID boot interface, or on Linux any HID that Linux uses as a pointer or keyboard: the ones the
+computer is driven with), and the disk the system started from. Linux reads sysfs; macOS asks system_profiler; Windows lists none (its client has no
+USB yet).
+
+A device is saved per connection as "vvvv:pppp" (vendor:product, hex), so the same device
+is found again on any port; FreeRDP then takes every plugged-in device with that id.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+ID = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{4}$")
+
+# the kinds a row shows, in English (the window translates them)
+STORAGE, PRINTER, SECURITY_KEY, SERIAL, CAMERA, AUDIO, PHONE, OTHER = (
+    "storage", "printer", "security key", "serial adapter", "camera", "audio", "phone",
+    "other")
+KINDS = (STORAGE, PRINTER, SECURITY_KEY, SERIAL, CAMERA, AUDIO, PHONE, OTHER)
+
+HUB, HID, BOOT_SUBCLASS, KEYBOARD, MOUSE = 0x09, 0x03, 0x01, 0x01, 0x02
+
+
+def kind_of(classes: set[tuple[int, int, int]]) -> str:
+    """A device's kind from its (class, subclass, protocol) triples, device and interfaces."""
+    found = {c for c, _, _ in classes}
+    for cls, kind in ((0x08, STORAGE), (0x07, PRINTER), (0x0B, SECURITY_KEY), (0x0E, CAMERA),
+                      (0x01, AUDIO), (0x06, PHONE), (0x02, SERIAL), (0x0A, SERIAL)):
+        if cls in found:
+            return kind
+    return OTHER
+
+
+def never_offered(classes: set[tuple[int, int, int]]) -> bool:
+    """A hub, or anything with a keyboard or mouse in it."""
+    return any(c == HUB or (c == HID and s == BOOT_SUBCLASS and p in (KEYBOARD, MOUSE))
+               for c, s, p in classes)
+
+
+EV_REP = 1 << 20  # an input device that repeats held keys: a keyboard
+
+
+def drives_input(interface: str) -> bool:
+    """Linux: whether a HID interface is a pointer or a keyboard the computer is driven with,
+    by its input devices (<interface>/<hid>/input/inputN): a mouse handler (mouseN: every
+    pointer, tablets and touchpads too, boot protocol or not), or key repeat (a keyboard). A
+    security key has no input device and is not one of them."""
+    try:
+        hids = os.listdir(interface)
+    except OSError:
+        return False
+    for hid in hids:
+        base = os.path.join(interface, hid, "input")
+        try:
+            inputs = os.listdir(base)
+        except OSError:
+            continue
+        for name in inputs:
+            node = os.path.join(base, name)
+            try:
+                children = os.listdir(node)
+            except OSError:
+                continue
+            if any(c.startswith("mouse") for c in children):
+                return True
+            if _hex(_read(os.path.join(node, "capabilities", "ev"))) & EV_REP:
+                return True
+    return False
+
+
+def _read(path: str) -> str:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def _int(text: str) -> int:
+    try:
+        return int(text)
+    except ValueError:
+        return 0
+
+
+def _hex(text: str) -> int:
+    try:
+        return int(text, 16)
+    except ValueError:
+        return 0
+
+
+def boot_disk_paths(mounts: str = "/proc/mounts") -> list[str]:
+    """The sysfs paths of the block devices the system started from: the one / is on (by its
+    device number), and the /dev/... sources of /, /boot and /boot/efi in the mount table (for
+    when / is not a plain block device: ZFS, btrfs, an overlay)."""
+    paths = []
+    try:
+        dev = os.stat("/").st_dev
+        link = f"/sys/dev/block/{os.major(dev)}:{os.minor(dev)}"
+        if os.path.exists(link):
+            paths.append(os.path.realpath(link))
+    except OSError:
+        pass
+    try:
+        with open(mounts, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 2 and parts[1] in ("/", "/boot", "/boot/efi") \
+                        and parts[0].startswith("/dev/"):
+                    block = os.path.join("/sys/class/block",
+                                         os.path.basename(os.path.realpath(parts[0])))
+                    if os.path.exists(block):
+                        paths.append(os.path.realpath(block))
+    except OSError:
+        pass
+    return paths
+
+
+def sysfs_devices(root: str = "/sys/bus/usb/devices", boot: list[str] | None = None,
+                  dev_root: str = "/dev/bus/usb") -> list[dict]:
+    """Linux: the devices under root, each {"id", "name", "kind", "access"}, one per id.
+    access: whether this user may open it (/dev/bus/usb/BBB/DDD: the README's udev rule)."""
+    try:
+        entries = sorted(os.listdir(root))
+    except OSError:
+        return []
+    found: dict[str, dict] = {}
+    for name in entries:
+        if ":" in name or name.startswith("usb"):  # an interface, or a root hub
+            continue
+        d = os.path.join(root, name)
+        vid, pid = _read(os.path.join(d, "idVendor")).lower(), _read(os.path.join(d, "idProduct")).lower()
+        if not ID.match(f"{vid}:{pid}"):
+            continue
+        classes = set()
+        device_class = _hex(_read(os.path.join(d, "bDeviceClass")))
+        if device_class:
+            classes.add((device_class, 0, 0))
+        try:
+            interfaces = [e for e in os.listdir(d) if e.startswith(name + ":")]
+        except OSError:
+            interfaces = []
+        drives = False
+        for i in interfaces:
+            triple = tuple(_hex(_read(os.path.join(d, i, f)))
+                           for f in ("bInterfaceClass", "bInterfaceSubClass",
+                                     "bInterfaceProtocol"))
+            classes.add(triple)
+            drives = drives or (triple[0] == HID and drives_input(os.path.join(d, i)))
+        if drives or never_offered(classes):
+            continue
+        real = os.path.realpath(d)
+        if any(b == real or b.startswith(real + os.sep) for b in boot or []):
+            continue  # the system started from it
+        title = " ".join(p for p in (_read(os.path.join(d, "manufacturer")),
+                                     _read(os.path.join(d, "product"))) if p)
+        node = os.path.join(dev_root, f"{_int(_read(os.path.join(d, 'busnum'))):03d}",
+                            f"{_int(_read(os.path.join(d, 'devnum'))):03d}")
+        found.setdefault(f"{vid}:{pid}", {"id": f"{vid}:{pid}", "name": title,
+                                          "kind": kind_of(classes),
+                                          "access": os.access(node, os.R_OK | os.W_OK)})
+    return list(found.values())
+
+
+MAC_HIDDEN = re.compile(r"keyboard|mouse|trackpad|\bhub\b", re.IGNORECASE)
+
+
+def profiler_devices(data: dict) -> list[dict]:
+    """macOS: the devices in system_profiler's JSON (SPUSBHostDataType or SPUSBDataType).
+    It gives no USB classes: a keyboard, mouse, trackpad or hub is known by its name. A disk
+    (a Media entry) is never listed: macOS holds it, so it can't be shared from here, and the
+    startup disk is never offered either way."""
+    found: dict[str, dict] = {}
+
+    def walk(items):
+        for item in items or []:
+            vid = re.search(r"0x([0-9a-fA-F]{4})", str(item.get("vendor_id", "")))
+            pid = re.search(r"0x([0-9a-fA-F]{4})", str(item.get("product_id", "")))
+            title = str(item.get("_name", ""))
+            if vid and pid and not MAC_HIDDEN.search(title) and not item.get("Media"):
+                key = f"{vid.group(1).lower()}:{pid.group(1).lower()}"
+                found.setdefault(key, {"id": key, "name": title, "kind": OTHER})
+            walk(item.get("_items"))
+
+    for key in ("SPUSBHostDataType", "SPUSBDataType"):
+        walk(data.get(key))
+    return list(found.values())
+
+
+def list_devices() -> list[dict] | None:
+    """The devices this computer could share; None where USB is not offered (Windows)."""
+    if sys.platform.startswith("linux"):
+        return sysfs_devices(boot=boot_disk_paths())
+    if sys.platform == "darwin":
+        for data_type in ("SPUSBHostDataType", "SPUSBDataType"):
+            try:
+                done = subprocess.run(["system_profiler", "-json", data_type],
+                                      capture_output=True, text=True, encoding="utf-8",
+                                      errors="replace", timeout=20)
+                devices = profiler_devices(json.loads(done.stdout or "{}"))
+            except (OSError, subprocess.SubprocessError, ValueError):
+                continue
+            if devices:
+                return devices
+        return []
+    return None
+
+
+def parse_ids(text: str) -> list[str]:
+    """The saved ids ("vvvv:pppp", comma separated), the valid ones, each once, in order."""
+    ids = []
+    for part in re.split(r"[,\s]+", (text or "").lower()):
+        if ID.match(part) and part not in ids:
+            ids.append(part)
+    return ids
+
+
+def usb_arg(ids: list[str]) -> str | None:
+    """FreeRDP's /usb argument for these devices ("#" between them), None for none."""
+    return f"/usb:id:{'#'.join(ids)}" if ids else None

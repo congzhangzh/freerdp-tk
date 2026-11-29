@@ -40,6 +40,7 @@ from pathlib import Path
 from tkinter import filedialog, font, messagebox, simpledialog, ttk
 
 from rdp_kit_client import __version__, about, credentials, i18n
+from rdp_kit_client import usb as usbdev
 from rdp_kit_client.i18n import tr
 from rdp_kit_client.names import NAME, adopt_old_config, config_dir, env, take_notice
 from rdp_kit_client.supervise import EXIT_MARK, GRACE
@@ -117,7 +118,7 @@ FIELDS = {  # name -> default; everything a saved connection stores
     "microphone": False, "camera": False, "home_drive": False, "drive": "", "log_level": "(default)",
     "udp": False, "extra": "", "proxy": "", "pre": "", "pre_async": False, "pre_cleanup": True,
     "pre_wait_kind": WAIT_PORT, "pre_wait": "", "pre_timeout": "", "post": "",
-    "remember_password": True,
+    "remember_password": True, "usb": "",
 }
 PLACEHOLDERS = "%h host   %p port   %u user   %L a free local port   %% a %"
 WAIT_KINDS = (WAIT_PORT, WAIT_OUTPUT, WAIT_TIME)
@@ -249,6 +250,9 @@ CAMERA_ARG = "/dvc:rdpecam"
 # A client has the camera channel when its /buildconfig says so (FreeRDP lists its CHANNEL_
 # options there since release-20261128.2); /help does not name channels.
 CAMERA_BUILT = "CHANNEL_RDPECAM_CLIENT=ON"
+# USB devices (MS-RDPEUSB, FreeRDP's urbdrc): the ticked ones go as /usb:id:<vid>:<pid>#...;
+# a client has the channel when its /buildconfig lists it. Nothing is ticked by default.
+USB_BUILT = "CHANNEL_URBDRC_CLIENT=ON"
 CAMERA_SINCE = "20261128.2"  # the kit's first FreeRDP with the camera channel and that line
 # What a FreeRDP server measured, sent over its statistics channel (FreeRDP::Advanced::Stats,
 # the kit's FreeRDP since 20261121.5): the overlay's rows Server frames and Server times.
@@ -941,12 +945,14 @@ def split_extra(text: str) -> list[str]:
 
 
 def build_args(v: dict, password: str, values: dict | None = None,
-               server_stats: bool = True, camera: bool = True, udp: bool = False) -> list[str]:
+               server_stats: bool = True, camera: bool = True, udp: bool = False,
+               usb: bool = True) -> list[str]:
     """Client arguments for the connection settings v, without the program name.
 
     values fills the placeholders in the proxy and the extra arguments. server_stats:
     with live stats, also the server's rows (+astats); False for a client without them.
     camera: False for a client without the camera channel, which then gets none.
+    usb: False for a client without USB (urbdrc), which then gets no /usb.
     udp: True for a client built with UDP, which then gets /multitransport:udp when the box is
     ticked and /multitransport:tcp-only when it is not; any other client gets neither.
     """
@@ -997,6 +1003,9 @@ def build_args(v: dict, password: str, values: dict | None = None,
         args.append("/microphone")
     if v["camera"] and camera:
         args.append(CAMERA_ARG)
+    usb_ids = usbdev.parse_ids(v["usb"])
+    if usb_ids and usb:
+        args.append(usbdev.usb_arg(usb_ids))
     if v["home_drive"]:
         args.append("+home-drive")
     if v["drive"].strip():
@@ -2079,7 +2088,100 @@ class App(ttk.Frame):
         ttk.Button(drive, text=GLYPHS["dots"], width=3,
                    command=self._browse_drive).pack(side="left")
         self._row(f, 6, tr("Share folder"), drive, "drive")
+        self._usb_section(f, 7)
         return f
+
+    def _usb_section(self, f, row: int):
+        """USB devices (preview): one tick per device this computer could lend the remote
+        computer, nothing ticked by default, saved per connection as vid:pid. Keyboards, mice,
+        hubs and the startup disk are never listed (usb.py). Not on Windows: its client has
+        no USB yet."""
+        self.usb_rows = None
+        if sys.platform == "win32":
+            return
+        head = ttk.Frame(f)
+        head.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        title = ttk.Label(head, text=tr("USB devices (preview)"))
+        title.pack(side="left")
+        self.marks.append((title, {"usb"}))
+        ttk.Button(head, text=tr("Refresh"), command=self._usb_refresh).pack(side="right")
+        ttk.Label(f, text=tr("Tick a device to lend it to the remote computer while you're "
+                             "connected; it disappears from this computer until you "
+                             "disconnect. Not yet tried on real devices."),
+                  foreground="gray", wraplength=460, justify="left").grid(
+            row=row + 1, column=0, columnspan=2, sticky="w")
+        self.usb_rows = ttk.Frame(f)
+        self.usb_rows.grid(row=row + 2, column=0, columnspan=2, sticky="w", pady=2)
+        self.usb_state_note = ttk.Label(f, text="", wraplength=460, justify="left")
+        self.usb_state_note.grid(row=row + 3, column=0, columnspan=2, sticky="w")
+        ttk.Label(f, text=tr("Keyboards, mice, hubs and the startup disk are not listed."),
+                  foreground="gray").grid(row=row + 4, column=0, columnspan=2, sticky="w")
+        if sys.platform == "darwin":
+            ttk.Label(f, text=tr("On a Mac, only devices that macOS doesn't use itself can be "
+                                 "shared from here; a USB stick, for example, can't yet."),
+                      foreground="gray", wraplength=460, justify="left").grid(
+                row=row + 5, column=0, columnspan=2, sticky="w")
+        self.vars["usb"].trace_add("write", lambda *_: self._usb_show())
+        self.usb_devices = []
+        self._usb_refresh()
+
+    def _usb_refresh(self):
+        """Look at the devices again (they are plugged in and out)."""
+        if self.usb_rows is None:
+            return
+        try:
+            self.usb_devices = usbdev.list_devices() or []
+        except OSError as e:
+            self._log(f"USB devices: cannot list them: {e}")
+            self.usb_devices = []
+        self._usb_show()
+        # whether the client has USB: its /buildconfig, asked on another thread (as for UDP)
+        # once the window is built; its answer greys the list out or not
+        self.after_idle(lambda: self.winfo_exists() and self._udp_state(background=True))
+
+    def _usb_show(self):
+        """The rows for the listed devices, ticked as the connection saved them."""
+        if self.usb_rows is None or getattr(self, "usb_showing", False):
+            return
+        self.usb_showing = True  # ticking writes vars["usb"], which calls this again
+        try:
+            for child in self.usb_rows.winfo_children():
+                child.destroy()
+            chosen = usbdev.parse_ids(self.vars["usb"].get())
+            client = self._resolve_client(self.vars["client"].get())
+            without = bool(client) and self._has_usb(client) is False
+            if not self.usb_devices:
+                ttk.Label(self.usb_rows, text=tr("No USB device to share. Plug one in, then "
+                                                 "click Refresh."), foreground="gray").pack(
+                    anchor="w")
+            for d in self.usb_devices:
+                var = tk.BooleanVar(value=d["id"] in chosen)
+                text = tr("{name} [{kind}] ({id})", name=d["name"] or tr("Unknown device"),
+                          kind=tr(d["kind"]), id=d["id"])
+                box = ttk.Checkbutton(self.usb_rows, text=text, variable=var,
+                                      command=lambda d=d, var=var: self._usb_tick(d["id"],
+                                                                                  var.get()))
+                box.pack(anchor="w")
+                if without:
+                    box.configure(state="disabled")
+                if d.get("access") is False and d["id"] in chosen:
+                    ttk.Label(self.usb_rows, text=tr(
+                        "This computer doesn't let the client use this device yet: see \"USB "
+                        "devices\" in the README (one command, once)."),
+                        foreground="gray", wraplength=440, justify="left").pack(
+                        anchor="w", padx=(24, 0))
+            self.usb_state_note.configure(text=tr(
+                "This client was built without USB, so it can't share devices.")
+                if without else "")
+        finally:
+            self.usb_showing = False
+
+    def _usb_tick(self, device: str, on: bool):
+        """A device ticked or unticked: the saved list follows (devices not plugged in stay)."""
+        ids = [i for i in usbdev.parse_ids(self.vars["usb"].get()) if i != device]
+        if on:
+            ids.append(device)
+        self.vars["usb"].set(",".join(ids))
 
     def _advanced_tab(self, parent):
         f = self._grid(parent)
@@ -2121,6 +2223,7 @@ class App(ttk.Frame):
                     self.buildconfigs[client] = result[0]
                 if self.winfo_exists():
                     self._udp_state()
+                    self._usb_show()  # greyed out when the client has no USB
                     self._refresh_preview()  # tcp-only or udp, now that the build is known
 
             wait()
@@ -2215,6 +2318,7 @@ class App(ttk.Frame):
         if asked["client"] and asked.get("buildconfig") is not None:
             self.buildconfigs[asked["client"]] = asked["buildconfig"]
             self._udp_state()
+            self._usb_show()
 
     def _has_camera(self, client: str) -> bool | None:
         """Whether the client has the camera channel, by its /buildconfig; None when that
@@ -2223,6 +2327,13 @@ class App(ttk.Frame):
         then ERRCONNECT_POST_CONNECT_FAILED; seen with FreeRDP 20261127.3)."""
         text = self.buildconfigs.get(client)
         return None if text is None else CAMERA_BUILT in text
+
+    def _has_usb(self, client: str) -> bool | None:
+        """Whether the client has USB (urbdrc), by its /buildconfig; None when that could not
+        be read. Unknown is not tried, as for the camera: a client without the channel given
+        /usb does not connect."""
+        text = self.buildconfigs.get(client)
+        return None if text is None else USB_BUILT in text
 
     def _has_udp(self, client: str) -> bool | None:
         """Whether the client was built with UDP, by its /buildconfig; None when that could
@@ -2237,7 +2348,8 @@ class App(ttk.Frame):
             args = build_args(v, HIDDEN if self.password.get() else "",
                               server_stats=self._knows(client, SERVER_STATS_ARG),
                               camera=self._has_camera(client) is not False,
-                              udp=self._has_udp(client) is True)
+                              udp=self._has_udp(client) is True,
+                              usb=self._has_usb(client) is not False)
         except ValueError as e:  # unbalanced quotes in the extra arguments
             return tr("error in extra arguments: {error}", error=e)
         return join_command([client, *args])
@@ -2368,6 +2480,12 @@ class App(ttk.Frame):
             # without the channel the client would get an argument it cannot use
             self._log(f"{name}: {client} has no camera channel (FreeRDP {CAMERA_SINCE} and "
                       "newer); connecting without the camera")
+        if usbdev.parse_ids(v["usb"]) and self._has_usb(client) is None:
+            self._log(f"{name}: could not tell whether {client} has USB (no answer to "
+                      "/buildconfig); connecting without the USB devices")
+        elif usbdev.parse_ids(v["usb"]) and self._has_usb(client) is False:
+            self._log(f"{name}: {client} was built without USB; connecting without the USB "
+                      "devices")
         if v["udp"] and self._has_udp(client) is None:
             self._log(f"{name}: could not tell whether {client} has UDP (no answer to "
                       "/buildconfig); connecting without /multitransport")
@@ -2437,7 +2555,8 @@ class App(ttk.Frame):
             has_camera = self._has_camera(client)
             camera = has_camera is True
             udp = self._has_udp(client) is True
-            args = build_args(v, password or "", values, server_stats, camera, udp)
+            usb = self._has_usb(client) is True
+            args = build_args(v, password or "", values, server_stats, camera, udp, usb)
         except ValueError as e:
             messagebox.showerror(NAME, tr("{name}: extra arguments: {error}", name=name, error=e))
             return False
@@ -2445,7 +2564,7 @@ class App(ttk.Frame):
             messagebox.showerror(NAME, tr("{name}: values must not contain line breaks.", name=name))
             return False
 
-        shown = build_args(v, HIDDEN if password else "", values, server_stats, camera, udp)
+        shown = build_args(v, HIDDEN if password else "", values, server_stats, camera, udp, usb)
         notes = [f"started: {join_command([client, *shown])}"]
         stdin = "".join(a + "\n" for a in args)
         session = Session(name, v, values, [client, "/args-from:stdin"], stdin, notes,
