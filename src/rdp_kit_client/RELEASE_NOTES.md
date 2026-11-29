@@ -10,9 +10,10 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 - **New, a preview: USB devices** (Devices tab; Linux and macOS). Tick a plugged-in device to
   lend it to the remote computer while you're connected (the client gets `/usb:id:<vid>:<pid>`);
   nothing is ticked by default, the ticks are saved per connection, and keyboards, mice, hubs
-  and the startup disk are never listed. With a client built without USB the list is greyed
-  out. Not yet tried on real devices; on a Mac only devices macOS doesn't use itself can be
-  shared from here.
+  and the startup disk are never listed. With a client built without USB (an older one, or a
+  FreeRDP of your own built without it) the list is greyed out; on Windows the section isn't
+  shown, since its client has no USB yet. Not yet tried on real devices; on a Mac only devices
+  macOS doesn't use itself can be shared from here.
 - The bundled Linux and macOS clients now have UDP, so the box can be ticked there (Windows: not yet).
 
 ## 20261129.3
