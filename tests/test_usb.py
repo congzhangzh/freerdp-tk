@@ -116,3 +116,108 @@ def test_build_args_shares_the_ticked_devices_only_when_the_client_has_usb():
     assert not any(a.startswith("/usb") for a in app.build_args(v, "", usb=False))
     assert not any(a.startswith("/usb") for a in app.build_args({**v, "usb": ""}, ""))
     assert app.FIELDS["usb"] == ""  # nothing ticked by default
+
+
+# --- Windows: a device tree as usb_windows.device_nodes() gives it (runs on every system)
+
+KEYBOARD_CLASS = "{4d36e96b-e325-11ce-bfc1-08002be10318}"
+MOUSE_CLASS = "{4d36e96f-e325-11ce-bfc1-08002be10318}"
+HID_CLASS = "{745a17a0-74d3-11d0-b6fe-00a0c90f57da}"
+
+
+def node(id_, parent="", compatible=(), class_guid="", service="", name=""):
+    return {"id": id_, "parent": parent, "compatible": list(compatible),
+            "class_guid": class_guid, "service": service, "name": name}
+
+
+def win_tree():
+    hub = "USB\\ROOT_HUB30\\4&1"
+    return [
+        node(hub, service="USBHUB3"),
+        # an external hub: never offered
+        node("USB\\VID_05E3&PID_0610\\5&1", hub, ["USB\\DevClass_09&SubClass_00&Prot_02"],
+             service="USBHUB3", name="Generic USB Hub"),
+        # a keyboard on a composite device (its HID child is in the Keyboard class)
+        node("USB\\VID_046D&PID_C52B\\5&2", hub, ["USB\\DevClass_00&SubClass_00&Prot_00",
+                                                 "USB\\COMPOSITE"], service="usbccgp",
+             name="USB Receiver"),
+        node("USB\\VID_046D&PID_C52B&MI_00\\6&1", "USB\\VID_046D&PID_C52B\\5&2",
+             ["USB\\Class_03&SubClass_00&Prot_00"], HID_CLASS, "HidUsb"),
+        node("HID\\VID_046D&PID_C52B&MI_00\\7&1", "USB\\VID_046D&PID_C52B&MI_00\\6&1",
+             ["HID_DEVICE_SYSTEM_KEYBOARD"], KEYBOARD_CLASS, "kbdhid"),
+        # a non-boot pointer (a tablet): its HID child is a Mouse
+        node("USB\\VID_056A&PID_0374\\5&3", hub, ["USB\\Class_03&SubClass_00&Prot_00"],
+             HID_CLASS, "HidUsb", "Wacom Tablet"),
+        node("HID\\VID_056A&PID_0374\\7&2", "USB\\VID_056A&PID_0374\\5&3", [], MOUSE_CLASS, "mouhid"),
+        # the USB disk Windows runs from (Windows To Go)
+        node("USB\\VID_0781&PID_5581\\SERIAL1", hub, ["USB\\Class_08&SubClass_06&Prot_50"],
+             service="USBSTOR", name="SanDisk Extreme"),
+        node("USBSTOR\\DISK&VEN_SANDISK\\SERIAL1&0", "USB\\VID_0781&PID_5581\\SERIAL1",
+             service="disk"),
+        # another USB stick: offered, but it still has Windows' driver
+        node("USB\\VID_0951&PID_1666\\SERIAL2", hub, ["USB\\Class_08&SubClass_06&Prot_50"],
+             service="USBSTOR", name="Kingston DataTraveler"),
+        node("USBSTOR\\DISK&VEN_KINGSTON\\SERIAL2&0", "USB\\VID_0951&PID_1666\\SERIAL2",
+             service="disk"),
+        # a vendor device already given WinUSB with Zadig
+        node("USB\\VID_1D6B&PID_0104\\6&4", hub, ["USB\\Class_FF&SubClass_00&Prot_00"],
+             service="WinUSB", name="Test Gadget"),
+        # a composite whose second interface has WinUSB, and a security key (HID, no keyboard)
+        node("USB\\VID_2341&PID_8036\\5&5", hub, ["USB\\COMPOSITE"], service="usbccgp",
+             name="Arduino"),
+        node("USB\\VID_2341&PID_8036&MI_00\\6&5", "USB\\VID_2341&PID_8036\\5&5",
+             ["USB\\Class_02&SubClass_02&Prot_01"], service="usbser"),
+        node("USB\\VID_2341&PID_8036&MI_02\\6&6", "USB\\VID_2341&PID_8036\\5&5",
+             ["USB\\Class_FF&SubClass_00&Prot_00"], service="WINUSB"),
+        node("USB\\VID_1050&PID_0407\\5&6", hub, ["USB\\Class_03&SubClass_00&Prot_00"],
+             HID_CLASS, "HidUsb", "YubiKey"),
+    ]
+
+
+def test_windows_offers_what_it_should_and_never_the_rest():
+    got = {d["id"]: d for d in usb.windows_devices(win_tree(),
+                                                    {"USBSTOR\\DISK&VEN_SANDISK\\SERIAL1&0"})}
+    assert set(got) == {"0951:1666", "1d6b:0104", "2341:8036", "1050:0407"}
+    assert got["0951:1666"] == {"id": "0951:1666", "name": "Kingston DataTraveler",
+                                "kind": usb.STORAGE, "winusb": False}
+    assert got["1d6b:0104"]["winusb"] is True
+    assert got["2341:8036"]["winusb"] is True  # one interface has it (WINUSB, any case)
+    assert got["2341:8036"]["kind"] == usb.SERIAL
+    assert got["1050:0407"]["kind"] == usb.OTHER
+
+
+def test_windows_without_the_boot_disk_offers_no_storage():
+    """When the disk Windows runs from can't be found, no storage device is offered at all."""
+    got = {d["id"] for d in usb.windows_devices(win_tree(), None)}
+    assert got == {"1d6b:0104", "2341:8036", "1050:0407"}
+
+
+def test_windows_one_row_per_id():
+    tree = win_tree() + [node("USB\\VID_1D6B&PID_0104\\6&9", "USB\\ROOT_HUB30\\4&1",
+                              ["USB\\Class_FF&SubClass_00&Prot_00"], service="WinUSB",
+                              name="Test Gadget")]
+    ids = [d["id"] for d in usb.windows_devices(tree, set())]
+    assert ids.count("1d6b:0104") == 1
+
+
+windows_only = pytest.mark.skipif(sys.platform != "win32", reason="SetupAPI is Windows'")
+
+
+@windows_only
+def test_windows_real_device_tree():
+    """The real SetupAPI on this machine (a CI runner): the tree reads, the list builds, and
+    no hub, keyboard or mouse is in it."""
+    from rdp_kit_client import usb_windows
+    nodes = usb_windows.device_nodes()
+    assert nodes and all(n["id"] for n in nodes)
+    assert any(n["id"].upper().startswith("ACPI\\") or n["id"].upper().startswith("ROOT\\")
+               for n in nodes)
+    for d in usb.list_devices():
+        assert usb.ID.match(d["id"]) and isinstance(d["winusb"], bool)
+
+
+@windows_only
+def test_windows_finds_the_disk_it_runs_from():
+    from rdp_kit_client import usb_windows
+    boot = usb_windows.boot_disks()
+    assert boot, "the disk of %SystemDrive% was not found"

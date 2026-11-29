@@ -2132,6 +2132,11 @@ class App(ttk.Frame):
                                  "shared from here; a USB stick, for example, can't yet."),
                       foreground="gray", wraplength=460, justify="left").grid(
                 row=row + 5, column=0, columnspan=2, sticky="w")
+        if sys.platform == "win32":
+            # libusb's Windows hotplug is off in the kit's client: it sees what was there first
+            ttk.Label(f, text=tr("On Windows, plug a device in before you connect."),
+                      foreground="gray", wraplength=460, justify="left").grid(
+                row=row + 5, column=0, columnspan=2, sticky="w")
         self.vars["usb"].trace_add("write", lambda *_: self._usb_show())
         self.usb_devices = []
         self._usb_refresh()
@@ -2179,6 +2184,12 @@ class App(ttk.Frame):
                     ttk.Label(self.usb_rows, text=tr(
                         "This computer doesn't let the client use this device yet: see \"USB "
                         "devices\" in the README (one command, once)."),
+                        foreground="gray", wraplength=440, justify="left").pack(
+                        anchor="w", padx=(24, 0))
+                if d.get("winusb") is False and d["id"] in chosen:
+                    ttk.Label(self.usb_rows, text=tr(
+                        "This device still uses its Windows driver. To share it, give it WinUSB "
+                        "once with Zadig: see \"USB devices\" in the README."),
                         foreground="gray", wraplength=440, justify="left").pack(
                         anchor="w", padx=(24, 0))
             self.usb_state_note.configure(text=tr(
