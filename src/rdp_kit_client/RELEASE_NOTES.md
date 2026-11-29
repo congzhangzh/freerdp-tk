@@ -15,6 +15,7 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
   shown, since its client has no USB yet. Not yet tried on real devices; on a Mac only devices
   macOS doesn't use itself can be shared from here.
 - The bundled Linux and macOS clients now have UDP, so the box can be ticked there (Windows: not yet).
+- Under the hood: the bundled client is FreeRDP 20261129.3 (rdp-release-kit 20261129.6).
 
 ## 20261129.3
 
