@@ -5,7 +5,7 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
-## Unreleased
+## 20261129.6
 
 - When the window can't tell whether the client has USB or the camera channel (it gave no
   answer to `/buildconfig`), the command preview no longer shows `/usb` or `/dvc:rdpecam`, as
