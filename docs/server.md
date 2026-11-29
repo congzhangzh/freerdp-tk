@@ -95,15 +95,19 @@ The macOS host archive (Apple Silicon; the kit builds none for Intel Macs), then
 
 ```sh
 cp -R FreeRDP-Shadow.app /Applications/
-xattr -dr com.apple.quarantine /Applications/FreeRDP-Shadow.app
-cp org.freerdp.shadow.plist ~/Library/LaunchAgents/
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.freerdp.shadow.plist
+cp io.github.congzhangzh.freerdp-shadow.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.congzhangzh.freerdp-shadow.plist
 ```
 
 It listens on 127.0.0.1:3388 in your login session. The first start asks for two permissions
 in *System Settings → Privacy & Security*: *Screen & System Audio Recording* and
 *Accessibility*. Allow *FreeRDP Shadow* in both, then
-`launchctl kickstart -k gui/$(id -u)/org.freerdp.shadow`. The app is signed without a developer
-certificate, so macOS asks again after each update. For the SSH tunnel, turn on *Remote Login*
+`launchctl kickstart -k gui/$(id -u)/io.github.congzhangzh.freerdp-shadow`. The app is signed with
+our Developer ID and notarized by Apple. Updating from an older, unsigned release asks for the two
+permissions once more, because the server's name changed with the signature: remove the old
+*FreeRDP Shadow* entry (the minus button), then allow the new one; later updates should keep them.
+An older LaunchAgent keeps working under its old name; to move it, run
+`launchctl bootout gui/$(id -u)/org.freerdp.shadow` and
+`rm ~/Library/LaunchAgents/org.freerdp.shadow.plist`, then the lines above. For the SSH tunnel, turn on *Remote Login*
 in *System Settings → General → Sharing*. The archive's `README.txt` has the rest, and how to
 remove it.
