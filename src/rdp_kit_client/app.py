@@ -1770,6 +1770,10 @@ class App(ttk.Frame):
         # and the UDP box its client's build, once Advanced shows
         self.tabs.bind("<<NotebookTabChanged>>", lambda _: self.tabs.select() == str(
             self.udp_box.master) and self._udp_state(background=True), add="+")
+        # and, once the window is built, on every platform: the client's build (/buildconfig,
+        # on another thread); the preview's camera and /usb, the UDP box and the USB list follow
+        # its answer (Windows has no USB section, whose refresh asks it on Linux and macOS)
+        self.after_idle(lambda: self.winfo_exists() and self._udp_state(background=True))
         row = ttk.Frame(form)
         row.pack(fill="x", pady=(4, 0))
         self.reset_button = ttk.Button(row, text=tr("Reset"), width=-6, command=self._reset)

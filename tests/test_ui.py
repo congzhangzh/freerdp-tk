@@ -921,7 +921,9 @@ def test_the_camera_is_saved_per_connection(make_ui, fake_client):
     assert "/dvc:rdpecam" not in ui.preview.get("1.0", "end")
     click(ui, box)
     pump(ui, lambda: ui.vars["camera"].get())
-    assert "/dvc:rdpecam" in ui.preview.get("1.0", "end")
+    # in the preview once the client's build is known to have the channel (asked once the
+    # window is built, on every platform), as Connect sends it
+    pump(ui, lambda: "/dvc:rdpecam" in ui.preview.get("1.0", "end"))
     click(ui, button(ui, "Save"))
     ui.name.set("other")
     click(ui, box)
@@ -936,6 +938,19 @@ def test_the_camera_is_saved_per_connection(make_ui, fake_client):
     assert again._launch("lab", again._form(), "s3cret!") is True
     pump(again, fake_client.exists)
     assert "/dvc:rdpecam" in json.loads(fake_client.read_text(encoding="utf-8"))["stdin"].splitlines()
+
+
+def test_the_build_is_asked_without_a_usb_section(make_ui, fake_client, monkeypatch):
+    """The client's /buildconfig is asked once the window is built on every platform, not only
+    by the USB list's refresh (Windows has no USB section): with nothing else asking, the
+    preview still shows the camera once the build is known to have it."""
+    from rdp_kit_client import app
+    monkeypatch.setattr(app.App, "_usb_refresh", lambda self: None)  # as on Windows
+    ui = make_ui()
+    ui.vars["host"].set("rdp.example.com")
+    ui.vars["camera"].set(True)
+    pump(ui, lambda: "/dvc:rdpecam" in ui.preview.get("1.0", "end"))
+    assert ui._has_camera(ui._resolve_client(ui.vars["client"].get())) is True
 
 
 @pytest.mark.parametrize("old", [False, True])
