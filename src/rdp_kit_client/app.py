@@ -980,11 +980,18 @@ def build_args(v: dict, password: str, values: dict | None = None,
     if v["dynamic"]:
         args.append("/dynamic-resolution")
     monitors = re.findall(r"\d+", v["monitors"])
-    if v["multimon"] or (monitors and not v["fullscreen"]):  # /monitors needs one of the two
+    # One picked monitor is one monitor: never /multimon. With it, libfreerdp sends the extended
+    # monitor block (TS_UD_CS_MONITOR_EX) for one monitor without the monitor block itself
+    # (TS_UD_CS_MONITOR, written only for two or more: gcc.c), and a server that checks that the
+    # two match ([MS-RDPBCGR] 2.2.1.3.9; ours do) refuses the login: "monitorCount 1 != expected 0".
+    # So one monitor in a window gets /size and /dynamic-resolution only; full screen still takes
+    # /monitors:<n> to choose the screen (/monitors needs /f or /multimon)
+    multimon = (v["multimon"] and len(monitors) != 1) or (len(monitors) > 1 and not v["fullscreen"])
+    if multimon:
         args.append("/multimon")
         if v["multimon_mode"] == ONE_BIG:
             args.append("/span")
-    if monitors:
+    if monitors and (multimon or v["fullscreen"]):
         args.append(f"/monitors:{','.join(monitors)}")
     if v["gfx"] == "off":
         args.append("-gfx")

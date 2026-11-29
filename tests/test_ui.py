@@ -383,7 +383,9 @@ def test_list_and_pick_monitors(make_ui, fake_client, monkeypatch):
     assert shown == [([("1", "Built-in Retina Display", True), ("2", "DELL U2720Q", False)],
                       ["1"], {"7": "pixels"})]
     assert ui.vars["hidpi_monitors"].get() == "2:scale:150,7:pixels"
-    assert "/monitors:2" in ui.preview.get("1.0", "end")
+    # one monitor in a window: no /multimon, so no /monitors either (see build_args)
+    assert "/monitors" not in ui.preview.get("1.0", "end")
+    assert "/multimon" not in ui.preview.get("1.0", "end")
     assert "/sdl-hidpi:2:scale:150,7:pixels" in ui.preview.get("1.0", "end")
     assert ui.hidpi_note.cget("text") == "Monitors with their own: 2: scale:150, 7: pixels"
     assert button(ui, f"List{app.GLYPHS['dots']}").instate(["!disabled"])

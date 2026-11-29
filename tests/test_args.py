@@ -189,8 +189,22 @@ def test_chosen_monitors():
     assert "/multimon" in args and "/monitors:2,3" in args  # the client needs one or the other
     args = build_args({"host": "h", "monitors": "2", "fullscreen": True}, "")
     assert "/f" in args and "/monitors:2" in args and "/multimon" not in args
-    args = build_args({"host": "h", "monitors": "2", "multimon": True}, "")
+    args = build_args({"host": "h", "monitors": "2,3", "multimon": True}, "")
     assert args.count("/multimon") == 1
+
+
+@pytest.mark.parametrize("v", [{}, {"multimon": True},
+                               {"multimon": True, "multimon_mode": app.ONE_BIG}])
+def test_one_picked_monitor_is_never_multimon(v):
+    """/multimon with one monitor makes libfreerdp send TS_UD_CS_MONITOR_EX without
+    TS_UD_CS_MONITOR, and our shadow servers refuse the login ("monitorCount 1 != expected 0"):
+    one monitor in a window is /size (and /dynamic-resolution) only."""
+    args = build_args({"host": "h", "monitors": "2", "size": "1600x900", "dynamic": True, **v}, "")
+    assert not any(a.startswith(("/multimon", "/monitors", "/span")) for a in args)
+    assert "/size:1600x900" in args and "/dynamic-resolution" in args
+    # full screen still names the screen, without /multimon
+    args = build_args({"host": "h", "monitors": "2", "fullscreen": True, **v}, "")
+    assert "/f" in args and "/monitors:2" in args and "/multimon" not in args
     assert not any(a.startswith(("/monitors", "/multimon")) for a in build_args({"host": "h"}, ""))
 
 
