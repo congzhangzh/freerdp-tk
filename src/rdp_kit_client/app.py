@@ -131,6 +131,13 @@ MAX_SECONDS = 86400  # threading's timeouts overflow far above this; nobody wait
 # or missing credentials. Not a locked, expired or disabled account: another
 # password would not help there.
 BAD_PASSWORD = {132, 134, 154, 159}
+# Client exit codes for a login the server refused (ERRINFO 0x9, insufficient
+# privileges): 9 when the refusal comes once the session is up, as from our
+# shadow servers after a wrong user name or password (B1 probe, 2026-11-29);
+# 144 when it comes while connecting. Its cause may be the user name or the
+# account's right to Remote Desktop, not only the password, so the window says
+# so and asks for nothing (the PO, B1).
+REFUSED_LOGIN = {9, 144}
 SUPERVISE = str(Path(__file__).with_name("supervise.py"))
 
 
@@ -1877,7 +1884,8 @@ class App(ttk.Frame):
         self._row(f, 2, tr("Host"), host, "host")
         host.focus_set()
         self._row(f, 3, tr("Port"), ttk.Entry(f, textvariable=self.vars["port"], width=8), "port")
-        self._row(f, 4, tr("User"), ttk.Entry(f, textvariable=self.vars["user"]), "user")
+        self.user_entry = ttk.Entry(f, textvariable=self.vars["user"])
+        self._row(f, 4, tr("User"), self.user_entry, "user")
         self._row(f, 5, tr("Domain"), ttk.Entry(f, textvariable=self.vars["domain"]), "domain")
         password = ttk.Frame(f)
         ttk.Entry(password, textvariable=self.password, show=GLYPHS["dot"]).pack(
@@ -2405,6 +2413,22 @@ class App(ttk.Frame):
         if password is not None:
             self._launch(name, v, password)
 
+    def _refused(self, session: Session):
+        """The server refused the login: say what to check, then show that connection
+        with the cursor in its user name, where the fix most often is. No password
+        box and no new try: the same login would be refused again."""
+        name = session.name
+        self.passwords.pop(name, None)  # the next try reads the keyring or asks again
+        self._log(f"{name}: the server refused the login")
+        messagebox.showerror(NAME, f"{name}\n\n{tr(i18n.REFUSED_LOGIN)}")
+        if name in self.saved and name != self.current and self._may_leave():
+            self.current = name
+            self._fill(name, self.saved[name], self.passwords.get(name, ""))
+            self._select_current()
+        if name in (self.current, self.name.get()):  # in the form, saved or not
+            self.user_entry.focus_set()
+            self.user_entry.icursor("end")
+
     def _remembers(self, name: str, v: dict) -> bool:
         """The remember box of a connection as it is now, which the dialog may have changed."""
         return self.saved.get(name, v).get("remember_password", v["remember_password"])
@@ -2441,6 +2465,8 @@ class App(ttk.Frame):
                         self.hidpi_live.configure(text="")
                     if session.code in BAD_PASSWORD and not session.stopping:
                         self.after_idle(self._rejected, session)
+                    elif session.code in REFUSED_LOGIN and not session.stopping:
+                        self.after_idle(self._refused, session)
         except queue.Empty:
             pass
         for done in self.keyring.finished():

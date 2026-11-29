@@ -103,6 +103,11 @@ def use(code: str) -> None:
 # what the old name's command says, once per user (names.take_notice) and in freerdp-tk --version
 NOTICE = "freerdp-tk is now rdp-kit-client. This command still works; next time, run rdp-kit-client."
 
+# the PO's words for a login the server refused (B1, b1-refused-login-strings.v1.md)
+REFUSED_LOGIN = ("The server refused the login. Check the user name and password, and that "
+                 "this account may use Remote Desktop on that computer. On a Mac, use the "
+                 "short name of the account whose screen is shared.")
+
 TEXTS = {
     "zh": {
         "freerdp-tk is now rdp-kit-client. This command still works; next time, run rdp-kit-client.":
@@ -340,6 +345,8 @@ TEXTS = {
         "{name}: values must not contain line breaks.": "{name}：值里不能有换行。",
         "The server did not accept the password for {user} on {name}.\nTry another one:":
             "服务器没有接受 {name} 上 {user} 的密码。\n请换一个试试：",
+        REFUSED_LOGIN:
+            "服务器拒绝了登录。请检查用户名和密码，并确认这个账户在那台电脑上可以使用远程桌面。如果是 Mac，请使用被共享屏幕的那个账户的短名称。",
         "{count} session(s) still running. Close them and quit?":
             "还有 {count} 个会话在运行。关闭它们并退出吗？",
         "Connect {count}": "连接 {count} 个",
@@ -595,6 +602,8 @@ TEXTS = {
         "{name}: values must not contain line breaks.": "{name}: 値に改行を含めることはできません。",
         "The server did not accept the password for {user} on {name}.\nTry another one:":
             "サーバーは {name} の {user} のパスワードを受け付けませんでした。\n別のパスワードを試してください:",
+        REFUSED_LOGIN:
+            "サーバーがログインを拒否しました。ユーザー名とパスワード、そしてこのアカウントがそのコンピューターでリモート デスクトップを使えるかを確認してください。Mac の場合は、画面を共有しているアカウントの短い名前を使ってください。",
         "{count} session(s) still running. Close them and quit?":
             "{count} 個のセッションが実行中です。閉じて終了しますか？",
         "Connect {count}": "{count} 件に接続",
@@ -851,6 +860,8 @@ TEXTS = {
             "{name} : les valeurs ne doivent pas contenir de saut de ligne.",
         "The server did not accept the password for {user} on {name}.\nTry another one:":
             "Le serveur n'a pas accepté le mot de passe de {user} sur {name}.\nEssayez-en un autre :",
+        REFUSED_LOGIN:
+            "Le serveur a refusé la connexion. Vérifiez le nom d’utilisateur et le mot de passe, et que ce compte peut utiliser le Bureau à distance sur cet ordinateur. Sur un Mac, utilisez le nom court du compte dont l’écran est partagé.",
         "{count} session(s) still running. Close them and quit?":
             "{count} session(s) encore en cours. Les fermer et quitter ?",
         "Connect {count}": "Connecter {count}",

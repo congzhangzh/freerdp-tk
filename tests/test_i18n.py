@@ -15,7 +15,7 @@ SOURCE = Path(app.__file__)
 
 def keys_in_source() -> set[str]:
     """The English texts the window passes to tr() and tr_in(), plus the list choices."""
-    keys = {app.PLACEHOLDERS, *app.SHOWN_CHOICES, i18n.NOTICE}  # NOTICE: tr(i18n.NOTICE)
+    keys = {app.PLACEHOLDERS, *app.SHOWN_CHOICES, i18n.NOTICE, i18n.REFUSED_LOGIN}  # tr(i18n.X)
     for node in ast.walk(ast.parse(SOURCE.read_text(encoding="utf-8"))):
         if not isinstance(node, ast.Call):
             continue

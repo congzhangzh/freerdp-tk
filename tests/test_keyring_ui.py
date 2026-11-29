@@ -5,10 +5,11 @@ import threading
 import time
 
 import keyring
+import pytest
 from keyring.backends import null
 from keyring.errors import KeyringLocked
 
-from rdp_kit_client import app, credentials
+from rdp_kit_client import app, credentials, i18n
 from helpers import button, click, entry_for, log_text, pump, settle, type_into, widgets
 
 LAB = {"host": "rdp.example.com", "user": "alice"}
@@ -221,6 +222,31 @@ def test_a_rejected_password_cancelled_stays_off(make_ui, fake_client, memory_ke
     pump(ui, lambda: asked)
     assert "lab" not in ui.passwords  # the next connect reads the keyring again
     assert memory_keyring.items == {credentials.key(LAB): "old"}  # cancelling changes nothing
+
+
+@pytest.mark.parametrize("code", ["144", "9"])
+def test_a_refused_login_says_what_to_check_and_asks_nothing(make_ui, fake_client, memory_keyring,
+                                                             monkeypatch, code):
+    """B1: the server refused the login (ERRINFO 0x9: 144 while connecting, 9 later). The
+    PO's message, no password box, no new try, and the cursor in the user name."""
+    memory_keyring.set_password(*credentials.key(LAB), "old")
+    monkeypatch.setenv("FAKE_REJECT", "old")
+    monkeypatch.setenv("FAKE_REJECT_CODE", code)
+    asked, errors = [], []
+    monkeypatch.setattr(app, "ask_password", prompt(None, asked))
+    monkeypatch.setattr(app.messagebox, "showerror", lambda title, text: errors.append(text))
+    ui = make_ui()
+    fill(ui, "lab")
+    assert "/p:old" in connect(ui, fake_client)
+    pump(ui, lambda: errors)
+    for _ in range(10):
+        ui.root.update()  # give a wrong after_idle prompt its chance
+    assert errors == [f"lab\n\n{i18n.REFUSED_LOGIN}"]
+    assert asked == [] and log_text(ui).count("exited with code") == 1  # asked nothing, no new try
+    assert f"exited with code {code}" in log_text(ui)
+    assert "the server refused the login" in log_text(ui)
+    assert str(ui.root.focus_lastfor()) == str(ui.user_entry)
+    assert memory_keyring.items == {credentials.key(LAB): "old"}  # nothing deleted
 
 
 def test_a_locked_account_is_not_asked_again(make_ui, fake_client, memory_keyring, monkeypatch):
