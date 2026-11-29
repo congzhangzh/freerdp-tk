@@ -3,8 +3,8 @@
 Each device is listed by the system's own name for it and a kind (storage, printer...).
 Never offered, so they can't be taken away by a slip: hubs, every keyboard and mouse (a USB
 HID boot interface, or on Linux any HID that Linux uses as a pointer or keyboard: the ones the
-computer is driven with), and the disk the system started from. Linux reads sysfs; macOS asks system_profiler; Windows lists none (its client has no
-USB yet).
+computer is driven with), and the disk the system started from. Linux reads sysfs; macOS asks system_profiler; Windows asks
+SetupAPI (usb_windows.py), and a device there opens only once it has the WinUSB driver (Zadig).
 
 A device is saved per connection as "vvvv:pppp" (vendor:product, hex), so the same device
 is found again on any port; FreeRDP then takes every plugged-in device with that id.
@@ -194,8 +194,71 @@ def profiler_devices(data: dict) -> list[dict]:
     return list(found.values())
 
 
+# Windows: an instance id of a USB device (its interfaces add &MI_nn before the backslash)
+WIN_DEVICE = re.compile(r"^USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})\\", re.IGNORECASE)
+# a compatible id with a class: USB\Class_08&SubClass_06&Prot_50 (interfaces), USB\DevClass_..
+WIN_CLASS = re.compile(r"^USB\\(?:Dev)?Class_([0-9A-F]{2})&SubClass_([0-9A-F]{2})&Prot_([0-9A-F]{2})$",
+                       re.IGNORECASE)
+# the device setup classes of what drives the computer: Keyboard and Mouse (every pointer)
+WIN_INPUT = {"{4d36e96b-e325-11ce-bfc1-08002be10318}", "{4d36e96f-e325-11ce-bfc1-08002be10318}"}
+
+
+def windows_devices(nodes: list[dict], boot: set[str] | None) -> list[dict]:
+    """Windows: the USB devices in a device tree (usb_windows.device_nodes()), each {"id",
+    "name", "kind", "winusb"}, one per id. Never offered: a hub, a device with a keyboard or
+    mouse anywhere below it (a Keyboard or Mouse device class: boot protocol or not, as Linux's
+    drives_input), and the device that carries a disk of the Windows volume (boot: those disks'
+    instance ids; None when unknown, and then no storage device is offered). winusb: whether the
+    device, or one of its interfaces, has the WinUSB driver, so libusb can open it."""
+    children: dict[str, list[dict]] = {}
+    for n in nodes:
+        children.setdefault(n.get("parent", "").upper(), []).append(n)
+
+    def below(node: dict) -> list[dict]:
+        out, todo, seen = [], [node], set()
+        while todo:
+            cur = todo.pop()
+            key = cur["id"].upper()
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(cur)
+            todo.extend(children.get(key, []))
+        return out
+
+    boot_ids = {b.upper() for b in boot or ()}
+    found: dict[str, dict] = {}
+    for n in nodes:
+        m = WIN_DEVICE.match(n["id"])
+        if not m:
+            continue
+        tree = below(n)
+        usb_nodes = [t for t in tree if t["id"].upper().startswith("USB\\")]
+        classes = set()
+        for t in usb_nodes:
+            for c in t.get("compatible", []):
+                cm = WIN_CLASS.match(c)
+                if cm and int(cm.group(1), 16):
+                    classes.add(tuple(int(g, 16) for g in cm.groups()))
+        if never_offered(classes) or any(t.get("class_guid", "").lower() in WIN_INPUT for t in tree):
+            continue
+        kind = kind_of(classes)
+        if boot is None and kind == STORAGE:
+            continue  # the Windows disk can't be told apart: no storage at all
+        if any(t["id"].upper() in boot_ids for t in tree):
+            continue  # Windows runs from it
+        key = f"{m.group(1).lower()}:{m.group(2).lower()}"
+        found.setdefault(key, {"id": key, "name": n.get("name", ""), "kind": kind,
+                               "winusb": any(t.get("service", "").lower() == "winusb"
+                                             for t in usb_nodes)})
+    return list(found.values())
+
+
 def list_devices() -> list[dict] | None:
-    """The devices this computer could share; None where USB is not offered (Windows)."""
+    """The devices this computer could share; None where USB is not offered."""
+    if sys.platform == "win32":
+        from rdp_kit_client import usb_windows  # ctypes on Windows' own DLLs
+        return windows_devices(usb_windows.device_nodes(), usb_windows.boot_disks())
     if sys.platform.startswith("linux"):
         return sysfs_devices(boot=boot_disk_paths())
     if sys.platform == "darwin":
