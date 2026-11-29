@@ -7,6 +7,12 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 
 ## Unreleased
 
+- **Use UDP when the server offers it** (Advanced, off by default, saved per connection):
+  ticked, the client may switch to RDP's UDP transport, which can be smoother on Wi-Fi or
+  long distances. Only Windows' own Remote Desktop offers it, on a direct connection;
+  through SSH, and with our own servers, the connection stays on TCP. Unticked, a client
+  built with UDP is told to stay on TCP (`/multitransport:tcp-only`), whoever built it. A
+  client built without UDP (the Windows client today) shows the box disabled.
 - Under the hood: the bundled client is FreeRDP 20261129.2 (rdp-release-kit 20261129.4).
 
 ## 20261129.2

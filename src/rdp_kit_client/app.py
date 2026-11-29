@@ -115,7 +115,7 @@ FIELDS = {  # name -> default; everything a saved connection stores
     "decoding": HARDWARE_FIRST, "gpu": ANY_GPU, "hidpi": FOLLOW_OS, "hidpi_scale": "150",
     "hidpi_monitors": "", "stats": False, "clipboard": True, "sound": True,
     "microphone": False, "camera": False, "home_drive": False, "drive": "", "log_level": "(default)",
-    "extra": "", "proxy": "", "pre": "", "pre_async": False, "pre_cleanup": True,
+    "udp": False, "extra": "", "proxy": "", "pre": "", "pre_async": False, "pre_cleanup": True,
     "pre_wait_kind": WAIT_PORT, "pre_wait": "", "pre_timeout": "", "post": "",
     "remember_password": True,
 }
@@ -256,6 +256,15 @@ CAMERA_SINCE = "20261128.2"  # the kit's first FreeRDP with the camera channel a
 # and the overlay has no server rows. A client that does not know the flag stops on it
 # ("Unexpected keyword", exit 23), so it goes only to a client whose help lists it.
 SERVER_STATS_ARG = "+astats"
+# RDP's UDP transport (MS-RDPEUDP), offered only by Windows' own Remote Desktop, on a direct
+# connection. A client built with it (/buildconfig lists WITH_RDPEUDP=ON) switches to UDP when
+# the server offers it unless told /multitransport:tcp-only: FreeRDP's own default is UDP, the
+# kit's clients' (FreeRDP 20261129.3, WITH_RDPEUDP_DEFAULT=OFF) is TCP. So a client with UDP
+# gets udp when the box is ticked and tcp-only when it is not: TCP unless ticked, whoever built
+# the client. A client without UDP gets neither (its /multitransport takes no value), and the
+# box is shown disabled.
+UDP_ARG, TCP_ONLY_ARG = "/multitransport:udp", "/multitransport:tcp-only"
+UDP_BUILT = "WITH_RDPEUDP=ON"
 
 
 def client_help(client: str) -> str | None:
@@ -282,6 +291,20 @@ def client_buildconfig(client: str) -> str | None:
         return None
     text = done.stdout + done.stderr
     return text if "Build configuration:" in text else None
+
+
+def udp_line(built: bool) -> str:
+    """The line under the UDP box: its help, or why it is disabled (the product owner's words)."""
+    if built:
+        return tr("Can be smoother on Wi-Fi or long distances. Only Windows' own Remote Desktop "
+                  "offers it, on a direct connection; through SSH, and with our own servers, "
+                  "the connection stays on TCP.")
+    return tr("This client was built without UDP, so it always uses TCP.")
+
+
+def built_with_udp(buildconfig: str | None) -> bool | None:
+    """Whether a /buildconfig lists UDP (WITH_RDPEUDP=ON); None when there is none."""
+    return None if buildconfig is None else UDP_BUILT in buildconfig.split()
 
 
 def has_stats(client: str) -> bool | None:
@@ -486,9 +509,10 @@ def gather(choice: str, clients: list[str], versions: dict[str, int], helps: dic
     """All Connect asks the client programs, each of which can take seconds to start (more
     on a busy computer), so the window asks it on another thread and stays responsive:
     the versions (Auto's walk, or the chosen client's), the client to run, its /help (None
-    when it could not be read), with camera its /buildconfig (whether it has the camera
-    channel), and whether the desktop has no monitor (a 0x0 screen that /list:monitor
-    confirms). The window's caches go in as copies; it merges the answers."""
+    when it could not be read), its /buildconfig (whether it has the camera channel and UDP:
+    asked whatever camera says, which the callers still pass), and whether the desktop has
+    no monitor (a 0x0 screen that /list:monitor confirms). The window's caches go in as
+    copies; it merges the answers."""
     unknown = {}
     if choice.strip() in ("", AUTO):
         versions, unknown, cannot_start = ask_versions(clients, versions)
@@ -503,7 +527,7 @@ def gather(choice: str, clients: list[str], versions: dict[str, int], helps: dic
     if client and text is None:
         text = client_help(client)
     built = (buildconfigs or {}).get(client) if client else None
-    if client and camera and built is None:
+    if client and built is None:
         built = client_buildconfig(client)
     return {"versions": versions, "unknown": unknown, "cannot_start": cannot_start,
             "auto": choice.strip() in ("", AUTO), "client": client, "help": text,
@@ -917,12 +941,14 @@ def split_extra(text: str) -> list[str]:
 
 
 def build_args(v: dict, password: str, values: dict | None = None,
-               server_stats: bool = True, camera: bool = True) -> list[str]:
+               server_stats: bool = True, camera: bool = True, udp: bool = False) -> list[str]:
     """Client arguments for the connection settings v, without the program name.
 
     values fills the placeholders in the proxy and the extra arguments. server_stats:
     with live stats, also the server's rows (+astats); False for a client without them.
     camera: False for a client without the camera channel, which then gets none.
+    udp: True for a client built with UDP, which then gets /multitransport:udp when the box is
+    ticked and /multitransport:tcp-only when it is not; any other client gets neither.
     """
     v = {**FIELDS, **v}
     args = [f"/v:{v['host'].strip()}"]
@@ -939,6 +965,8 @@ def build_args(v: dict, password: str, values: dict | None = None,
     if v["proxy"].strip():
         args.append(f"/proxy:{expand(v['proxy'].strip(), values)}")
     args.append(f"/cert:{v['cert']}")
+    if udp:
+        args.append(UDP_ARG if v["udp"] else TCP_ONLY_ARG)
     if v["fullscreen"]:
         args.append("/f")
     elif v["size"].strip():
@@ -1651,6 +1679,7 @@ class App(ttk.Frame):
         self.asking: set[str] = set()  # connections whose client programs are being asked
         self.buildconfigs: dict[str, str] = {}  # client -> its /buildconfig, once read
         self.asking_decoders: set[str] = set()  # clients asked for /codec-list right now
+        self.asking_builds: set[str] = set()  # clients asked for /buildconfig right now
         self.decoder_session: Session | None = None  # whose decoder the live view shows
         self.hidpi_session: Session | None = None  # whose HiDPI modes it shows
         self.rows_session: Session | None = None  # whose missing server rows it shows
@@ -1729,6 +1758,9 @@ class App(ttk.Frame):
         # the GPU list asks the client ahead, in the background, once Display shows
         self.tabs.bind("<<NotebookTabChanged>>", lambda _: self.tabs.select() == str(
             self.gpu_box.master) and self._fill_gpus(background=True), add="+")
+        # and the UDP box its client's build, once Advanced shows
+        self.tabs.bind("<<NotebookTabChanged>>", lambda _: self.tabs.select() == str(
+            self.udp_box.master) and self._udp_state(background=True), add="+")
         row = ttk.Frame(form)
         row.pack(fill="x", pady=(4, 0))
         self.reset_button = ttk.Button(row, text=tr("Reset"), width=-6, command=self._reset)
@@ -2057,7 +2089,44 @@ class App(ttk.Frame):
         self._row(f, 1, tr("Extra arguments"), ttk.Entry(f, textvariable=self.vars["extra"]), "extra")
         ttk.Label(f, text=tr("e.g.  {example}", example="/scale:140 +auto-reconnect /kbd:layout:0x409"),
                   foreground="gray").grid(row=2, column=1, sticky="w")
+        # UDP, off by default: disabled for a client built without it (_udp_state)
+        self.udp_box = ttk.Checkbutton(f, text=tr("Use UDP when the server offers it"),
+                                       variable=self.vars["udp"])
+        self.udp_box.grid(row=3, column=0, columnspan=2, sticky="w", pady=(8, 2))
+        self.marks.append((self.udp_box, {"udp"}))
+        self.udp_note = ttk.Label(f, text=udp_line(True), foreground="gray", wraplength=420,
+                                  justify="left")
+        self.udp_note.grid(row=4, column=1, sticky="w")
         return f
+
+    def _udp_state(self, background: bool = False):
+        """The UDP box for the chosen client: disabled, with a line that says why, when its
+        /buildconfig lists no UDP; enabled with the help line otherwise (also while its build
+        is unknown). In the background (Advanced shown) a client not asked yet is asked on
+        another thread, and the box follows its answer."""
+        client = self._resolve_client(self.vars["client"].get())
+        if client and client not in self.buildconfigs and background \
+                and client not in self.asking_builds:
+            self.asking_builds.add(client)
+            result = []
+            threading.Thread(target=lambda: result.append(client_buildconfig(client)),
+                             daemon=True).start()
+
+            def wait():
+                if not result:
+                    self.after(50, wait)
+                    return
+                self.asking_builds.discard(client)
+                if result[0] is not None:
+                    self.buildconfigs[client] = result[0]
+                if self.winfo_exists():
+                    self._udp_state()
+                    self._refresh_preview()  # tcp-only or udp, now that the build is known
+
+            wait()
+        without = client is not None and self._has_udp(client) is False
+        self.udp_box.configure(state="disabled" if without else "normal")
+        self.udp_note.configure(text=udp_line(not without))
 
     def _hooks_tab(self, parent):
         f = self._grid(parent)
@@ -2145,6 +2214,7 @@ class App(ttk.Frame):
             self.helps[asked["client"]] = asked["help"]
         if asked["client"] and asked.get("buildconfig") is not None:
             self.buildconfigs[asked["client"]] = asked["buildconfig"]
+            self._udp_state()
 
     def _has_camera(self, client: str) -> bool | None:
         """Whether the client has the camera channel, by its /buildconfig; None when that
@@ -2154,13 +2224,20 @@ class App(ttk.Frame):
         text = self.buildconfigs.get(client)
         return None if text is None else CAMERA_BUILT in text
 
+    def _has_udp(self, client: str) -> bool | None:
+        """Whether the client was built with UDP, by its /buildconfig; None when that could
+        not be read (it then gets no /multitransport at all: a client without UDP refuses a
+        value there)."""
+        return built_with_udp(self.buildconfigs.get(client))
+
     def _command_text(self) -> str:
         v = self._form()
         client = self._resolve_client(v["client"]) or tr("<no client found>")
         try:
             args = build_args(v, HIDDEN if self.password.get() else "",
                               server_stats=self._knows(client, SERVER_STATS_ARG),
-                              camera=self._has_camera(client) is not False)
+                              camera=self._has_camera(client) is not False,
+                              udp=self._has_udp(client) is True)
         except ValueError as e:  # unbalanced quotes in the extra arguments
             return tr("error in extra arguments: {error}", error=e)
         return join_command([client, *args])
@@ -2291,6 +2368,11 @@ class App(ttk.Frame):
             # without the channel the client would get an argument it cannot use
             self._log(f"{name}: {client} has no camera channel (FreeRDP {CAMERA_SINCE} and "
                       "newer); connecting without the camera")
+        if v["udp"] and self._has_udp(client) is None:
+            self._log(f"{name}: could not tell whether {client} has UDP (no answer to "
+                      "/buildconfig); connecting without /multitransport")
+        elif v["udp"] and self._has_udp(client) is False:
+            self._log(f"{name}: {client} was built without UDP; connecting over TCP")
         if v["stats"] and not self._knows(client, SERVER_STATS_ARG):
             # the overlay without the server's rows: the client would stop on the argument
             self._log(f"{name}: {client} has no {SERVER_STATS_ARG} (FreeRDP 20261121.5 and "
@@ -2354,7 +2436,8 @@ class App(ttk.Frame):
             server_stats = self._knows(client, SERVER_STATS_ARG)
             has_camera = self._has_camera(client)
             camera = has_camera is True
-            args = build_args(v, password or "", values, server_stats, camera)
+            udp = self._has_udp(client) is True
+            args = build_args(v, password or "", values, server_stats, camera, udp)
         except ValueError as e:
             messagebox.showerror(NAME, tr("{name}: extra arguments: {error}", name=name, error=e))
             return False
@@ -2362,7 +2445,7 @@ class App(ttk.Frame):
             messagebox.showerror(NAME, tr("{name}: values must not contain line breaks.", name=name))
             return False
 
-        shown = build_args(v, HIDDEN if password else "", values, server_stats, camera)
+        shown = build_args(v, HIDDEN if password else "", values, server_stats, camera, udp)
         notes = [f"started: {join_command([client, *shown])}"]
         stdin = "".join(a + "\n" for a in args)
         session = Session(name, v, values, [client, "/args-from:stdin"], stdin, notes,

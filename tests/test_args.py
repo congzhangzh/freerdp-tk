@@ -424,6 +424,34 @@ def test_the_camera_is_shared_only_when_ticked():
     assert "/dvc:rdpecam" not in build_args({"host": "h", "camera": True}, "", camera=False)
 
 
+def multitransport(args):
+    return [a for a in args if a.startswith("/multitransport")]
+
+
+def test_udp_only_when_ticked_and_tcp_only_otherwise():
+    """Off by default. A client built with UDP gets /multitransport:udp when the box is
+    ticked and /multitransport:tcp-only when it is not (TCP unless ticked, whatever the
+    client's own default); a client without UDP gets neither, ticked or not."""
+    assert app.FIELDS["udp"] is False
+    assert multitransport(build_args({"host": "h"}, "")) == []
+    assert multitransport(build_args({"host": "h", "udp": True}, "")) == []
+    assert multitransport(build_args({"host": "h"}, "", udp=True)) == ["/multitransport:tcp-only"]
+    assert multitransport(build_args({"host": "h", "udp": True}, "", udp=True)) == \
+        ["/multitransport:udp"]
+
+
+@pytest.mark.parametrize("said, has", [
+    ("Build configuration: WITH_GFX_AV1=ON WITH_RDPEUDP=ON WITH_RDPEUDP_DEFAULT=OFF", True),
+    ("Build configuration: WITH_RDPEUDP=ON WITH_RDPEUDP_SERVER=ON", True),  # upstream's
+    ("Build configuration: WITH_GFX_AV1=ON WITH_RDPEUDP=OFF", False),
+    ("Build configuration: WITH_RDPEUDP_SERVER=ON", False),  # not the client's UDP
+    ("Build configuration: WITH_GFX_AV1=ON", False),  # the Windows client, LibreSSL
+    (None, None),  # no answer
+])
+def test_udp_is_read_from_buildconfig(said, has):
+    assert app.built_with_udp(said) is has
+
+
 @pytest.mark.parametrize("said, has", [
     ("Build configuration: WITH_FFMPEG=ON CHANNEL_RDPECAM=ON CHANNEL_RDPECAM_CLIENT=ON", True),
     ("Build configuration: WITH_FFMPEG=ON CHANNEL_RDPECAM_CLIENT=OFF", False),

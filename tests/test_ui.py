@@ -969,6 +969,88 @@ def test_the_camera_needs_a_client_with_the_channel(make_ui, fake_client, monkey
     assert ("/dvc:rdpecam" in ui.preview.get("1.0", "end")) is not old
 
 
+def udp_box(ui):
+    return next(w for w in widgets(ui) if w.winfo_class() == "TCheckbutton"
+                and w.cget("text") == "Use UDP when the server offers it")
+
+
+def sent(fake_client) -> list[str]:
+    return json.loads(fake_client.read_text(encoding="utf-8"))["stdin"].splitlines()
+
+
+def test_the_udp_box_is_saved_per_connection(make_ui, fake_client, monkeypatch):
+    """Advanced: Use UDP when the server offers it, off by default, kept with each saved
+    connection. A client built with UDP gets /multitransport:udp when it is ticked and
+    /multitransport:tcp-only when it is not."""
+    monkeypatch.setenv("FAKE_UDP", "1")
+    ui = make_ui()
+    box = udp_box(ui)
+    assert ui.vars["udp"].get() is False
+    type_into(ui, entry_for(ui, ui.name), "lab")
+    type_into(ui, entry_for(ui, ui.vars["host"]), "rdp.example.com")
+    ui.tabs.select(box.master)  # Advanced, as a user would open it: the client's build is asked
+    pump(ui, lambda: "/multitransport:tcp-only" in ui.preview.get("1.0", "end"))
+    assert str(box.cget("state")) == "normal"
+    assert ui.udp_note.cget("text").startswith("Can be smoother on Wi-Fi")
+    click(ui, box)
+    pump(ui, lambda: "/multitransport:udp" in ui.preview.get("1.0", "end"))
+    click(ui, button(ui, "Save"))
+    ui.name.set("other")
+    click(ui, box)
+    pump(ui, lambda: not ui.vars["udp"].get())
+    click(ui, button(ui, "Save"))
+    stored = json.loads(ui.store.read_text(encoding="utf-8"))
+    assert stored["lab"]["udp"] is True and stored["other"]["udp"] is False
+    again = make_ui()
+    again.saved_list.selection_set(again.visible.index("lab"))
+    again._on_select()
+    assert again.vars["udp"].get() is True
+    assert again._launch("lab", again._form(), "s3cret!") is True
+    pump(again, fake_client.exists)
+    assert [a for a in sent(fake_client) if a.startswith("/multitransport")] == ["/multitransport:udp"]
+
+
+def test_an_unticked_udp_box_sends_tcp_only(make_ui, fake_client, monkeypatch):
+    """Unticked, a client built with UDP is told tcp-only: a client whose own default is UDP
+    (upstream's) stays on TCP too."""
+    monkeypatch.setenv("FAKE_UDP", "1")
+    ui = make_ui()
+    assert ui._launch("demo", {"host": "rdp.example.com"}, "s3cret!") is True
+    pump(ui, fake_client.exists)
+    assert [a for a in sent(fake_client) if a.startswith("/multitransport")] == \
+        ["/multitransport:tcp-only"]
+
+
+def test_the_udp_box_is_disabled_for_a_client_without_udp(make_ui, fake_client):
+    """A client built without UDP (the Windows client): the box is shown disabled with the
+    line that says why, and the client gets no /multitransport, even from a connection saved
+    with the box ticked; the log says so."""
+    ui = make_ui()
+    box = udp_box(ui)
+    ui.tabs.select(box.master)
+    pump(ui, lambda: str(box.cget("state")) == "disabled")
+    assert ui.udp_note.cget("text") == "This client was built without UDP, so it always uses TCP."
+    assert ui._launch("demo", {"host": "rdp.example.com", "udp": True}, "s3cret!") is True
+    pump(ui, fake_client.exists)
+    assert not [a for a in sent(fake_client) if a.startswith("/multitransport")]
+    assert "was built without UDP; connecting over TCP" in log_text(ui)
+
+
+def test_udp_is_not_tried_when_the_client_cannot_be_asked(make_ui, fake_client, monkeypatch):
+    """A /buildconfig that cannot be read: no /multitransport (a client without UDP refuses a
+    value there), the box stays usable, and the log says why."""
+    monkeypatch.setenv("FAKE_NO_BUILDCONFIG", "1")
+    ui = make_ui()
+    box = udp_box(ui)
+    ui.tabs.select(box.master)
+    ui.root.update()
+    assert str(box.cget("state")) == "normal"
+    assert ui._launch("demo", {"host": "rdp.example.com", "udp": True}, "s3cret!") is True
+    pump(ui, fake_client.exists)
+    assert not [a for a in sent(fake_client) if a.startswith("/multitransport")]
+    assert "could not tell whether" in log_text(ui) and "has UDP" in log_text(ui)
+
+
 def test_the_camera_is_not_tried_when_the_client_cannot_be_asked(make_ui, fake_client,
                                                                 monkeypatch):
     """A /buildconfig that cannot be read: connect without the camera, since a client
