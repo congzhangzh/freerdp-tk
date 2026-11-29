@@ -1146,6 +1146,12 @@ def test_the_camera_is_not_tried_when_the_client_cannot_be_asked(make_ui, fake_c
     monkeypatch.setenv("FAKE_SAY", "[INFO][fake] - session up")
     monkeypatch.setenv("FAKE_STAY", "3")
     ui = make_ui()
+    # the preview shows what Connect sends: no /dvc:rdpecam for a build it cannot tell
+    ui.vars["host"].set("rdp.example.com")
+    ui.vars["camera"].set(True)
+    pump(ui, lambda: client_answered(ui) and "rdp.example.com" in ui.preview.get("1.0", "end"))
+    assert ui._has_camera(ui._resolve_client(ui.vars["client"].get())) is None
+    assert "/dvc:rdpecam" not in ui.preview.get("1.0", "end")
     assert ui._launch("demo", {"host": "rdp.example.com", "camera": True}, "s3cret!") is True
     session = ui.sessions[0]
     assert ui.running_list.get(0) == f"{session.label} {app.GLYPHS['dot']} no camera"

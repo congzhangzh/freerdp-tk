@@ -7,8 +7,9 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 
 ## Unreleased
 
-- USB devices: when the window can't tell whether the client has USB (it gave no answer to
-  `/buildconfig`), the command preview no longer shows `/usb`, as Connect never sends it then.
+- When the window can't tell whether the client has USB or the camera channel (it gave no
+  answer to `/buildconfig`), the command preview no longer shows `/usb` or `/dvc:rdpecam`, as
+  Connect never sends them then.
 
 ## 20261129.5
 

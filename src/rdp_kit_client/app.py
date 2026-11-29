@@ -2345,12 +2345,12 @@ class App(ttk.Frame):
         v = self._form()
         client = self._resolve_client(v["client"]) or tr("<no client found>")
         try:
+            # as Connect: the camera and /usb only when the build lists them (unknown is not
+            # tried: a client without the channel, given its argument, does not connect)
             args = build_args(v, HIDDEN if self.password.get() else "",
                               server_stats=self._knows(client, SERVER_STATS_ARG),
-                              camera=self._has_camera(client) is not False,
+                              camera=self._has_camera(client) is True,
                               udp=self._has_udp(client) is True,
-                              # as Connect: /usb only when the build lists USB (unknown
-                              # is not tried)
                               usb=self._has_usb(client) is True)
         except ValueError as e:  # unbalanced quotes in the extra arguments
             return tr("error in extra arguments: {error}", error=e)
