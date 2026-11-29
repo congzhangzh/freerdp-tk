@@ -5,14 +5,15 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
-## Unreleased
+## 20261129.3
 
-- **Use UDP when the server offers it** (Advanced, off by default, saved per connection):
-  ticked, the client may switch to RDP's UDP transport, which can be smoother on Wi-Fi or
-  long distances. Only Windows' own Remote Desktop offers it, on a direct connection;
-  through SSH, and with our own servers, the connection stays on TCP. Unticked, a client
-  built with UDP is told to stay on TCP (`/multitransport:tcp-only`), whoever built it. A
-  client built without UDP (the Windows client today) shows the box disabled.
+- **New: "Use UDP when the server offers it"** (Advanced tab, off by default, saved per
+  connection). Ticked, the client may switch to RDP's UDP transport, which can be smoother on
+  Wi-Fi or over long distances. Only Windows' own Remote Desktop offers it, and only on a
+  direct connection; through SSH, and with our own servers, the connection stays on TCP.
+  Unticked, the connection always stays on TCP (`/multitransport:tcp-only`), also with a
+  FreeRDP client of your own that has UDP. With a client built without UDP (the Windows
+  client today), the box is shown disabled.
 - Under the hood: the bundled client is FreeRDP 20261129.2 (rdp-release-kit 20261129.4).
 
 ## 20261129.2
