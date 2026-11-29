@@ -2349,7 +2349,9 @@ class App(ttk.Frame):
                               server_stats=self._knows(client, SERVER_STATS_ARG),
                               camera=self._has_camera(client) is not False,
                               udp=self._has_udp(client) is True,
-                              usb=self._has_usb(client) is not False)
+                              # as Connect: /usb only when the build lists USB (unknown
+                              # is not tried)
+                              usb=self._has_usb(client) is True)
         except ValueError as e:  # unbalanced quotes in the extra arguments
             return tr("error in extra arguments: {error}", error=e)
         return join_command([client, *args])

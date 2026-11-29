@@ -5,6 +5,11 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
+## Unreleased
+
+- USB devices: when the window can't tell whether the client has USB (it gave no answer to
+  `/buildconfig`), the command preview no longer shows `/usb`, as Connect never sends it then.
+
 ## 20261129.5
 
 - Under the hood: the bundled client is FreeRDP 20261129.4 (rdp-release-kit 20261129.7).

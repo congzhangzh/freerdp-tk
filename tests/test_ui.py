@@ -1006,6 +1006,9 @@ def test_the_usb_list(make_ui, fake_client, monkeypatch, built):
     ui.vars["usb"].set("0403:6001,0781:5583")
     pump(ui, lambda: "rdp.example.com" in ui.preview.get("1.0", "end") or
          ui.vars["host"].set("rdp.example.com") or False)
+    # the preview shows what Connect sends: /usb only once the build is known to list USB
+    pump(ui, lambda: (client_answered(ui) and
+                      ("/usb:id:0403:6001#0781:5583" in ui.preview.get("1.0", "end")) is built))
     # the device without access gets its line, once ticked
     texts = [w.cget("text") for w in widgets(ui) if w.winfo_class() == "TLabel"]
     assert any(t.startswith("This computer doesn't let the client use this device yet") for t in
@@ -1017,6 +1020,37 @@ def test_the_usb_list(make_ui, fake_client, monkeypatch, built):
     assert usb_args == (["/usb:id:0403:6001#0781:5583"] if built else [])
     assert ("was built without USB; connecting without the USB devices" in log_text(ui)) is \
         (not built)
+
+
+def client_answered(ui) -> bool:
+    """The chosen client's /buildconfig was asked and answered (or gave no answer)."""
+    client = ui._resolve_client(ui.vars["client"].get())
+    return bool(client) and not ui.asking_builds and (
+        client in ui.buildconfigs or ui._has_usb(client) is None)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the Windows client has no USB yet")
+def test_a_client_whose_build_is_unknown_gets_no_usb_in_the_preview(make_ui, fake_client,
+                                                                     monkeypatch):
+    """No answer to /buildconfig: the list stays usable, but neither the preview nor Connect
+    gives the client /usb (a client without the channel given /usb does not connect)."""
+    from rdp_kit_client import app
+    monkeypatch.setattr(app.usbdev, "list_devices", lambda: [dict(d) for d in USB_DEVICES])
+    monkeypatch.setattr(app, "client_buildconfig", lambda client: None)
+    ui = make_ui()
+    ui._usb_refresh()
+    ui.vars["host"].set("rdp.example.com")
+    ui.vars["usb"].set("0781:5583")
+    pump(ui, lambda: client_answered(ui) and "rdp.example.com" in ui.preview.get("1.0", "end"))
+    client = ui._resolve_client(ui.vars["client"].get())
+    assert ui._has_usb(client) is None
+    assert str(usb_boxes(ui)["SanDisk Ultra Fit [storage] (0781:5583)"].cget("state")) != \
+        "disabled"
+    assert "/usb" not in ui.preview.get("1.0", "end")
+    assert ui._launch("demo", {"host": "rdp.example.com", "usb": "0781:5583"}, "s3cret!") is True
+    pump(ui, fake_client.exists)
+    assert not [a for a in sent(fake_client) if a.startswith("/usb")]
+    assert "could not tell whether" in log_text(ui)
 
 
 def udp_box(ui):
