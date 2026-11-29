@@ -9,7 +9,7 @@ description = "A small cross-platform Tkinter launcher for the FreeRDP 3 SDL rem
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-authors = [{ name = "Cong Zhang", email = "lucien.c.zhang@gmail.com" }]
+authors = [{ name = "Cong Zhang", email = "13283869+congzhangzh@users.noreply.github.com" }]
 requires-python = ">=3.10"
 # The system keyring for saved passwords; on Linux it brings SecretStorage
 # and cryptography along.
