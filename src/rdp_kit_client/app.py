@@ -2147,7 +2147,7 @@ class App(ttk.Frame):
             return
         try:
             self.usb_devices = usbdev.list_devices() or []
-        except OSError as e:
+        except Exception as e:  # noqa: BLE001 (Windows' ctypes path may raise more than OSError)
             self._log(f"USB devices: cannot list them: {e}")
             self.usb_devices = []
         self._usb_show()
