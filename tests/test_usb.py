@@ -1,8 +1,15 @@
 """The USB device list (usb.py): what is offered, what never is, and the /usb argument."""
 
 import os
+import sys
+
+import pytest
 
 from rdp_kit_client import app, usb
+
+# sysfs is Linux's, and its interface names (1-1:1.0) are no valid file names on Windows
+linux_only = pytest.mark.skipif(not sys.platform.startswith("linux"),
+                                reason="the fake sysfs is Linux's (':' in its names)")
 
 
 def device(root, name, vid, pid, product="", maker="", cls="00", interfaces=(), bus=1, dev=2):
@@ -30,6 +37,7 @@ def device(root, name, vid, pid, product="", maker="", cls="00", interfaces=(), 
     return d
 
 
+@linux_only
 def test_offered_and_never_offered(tmp_path):
     root = tmp_path / "devices"
     root.mkdir()
@@ -62,6 +70,7 @@ def test_offered_and_never_offered(tmp_path):
     assert by_id["0403:6001"]["name"] == "" and by_id["0403:6001"]["kind"] == usb.OTHER
 
 
+@linux_only
 def test_a_keyboard_without_boot_protocol_is_known_by_its_key_repeat(tmp_path):
     root = tmp_path / "devices"
     root.mkdir()
