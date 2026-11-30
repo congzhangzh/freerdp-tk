@@ -1178,3 +1178,64 @@ def test_the_camera_is_not_tried_when_the_client_cannot_be_asked(make_ui, fake_c
     assert "/dvc:rdpecam" not in stdin
     assert "could not tell whether" in log_text(ui)
     assert "connecting without the camera" in log_text(ui)
+
+
+def folder_boxes(ui) -> dict:
+    return {w.cget("text"): w for w in widgets(ui) if w.winfo_class() == "TCheckbutton"
+            and w.master.master is ui.folder_rows}
+
+
+def test_shared_folders(make_ui, tmp_path):
+    """Shared folders: one tick per listed folder, nothing listed by default; the ticked ones
+    go as /drive:<name>,<path>, an unticked one stays listed, Remove takes one out."""
+    a, b = tmp_path / "Projects", tmp_path / "Photos"
+    a.mkdir()
+    b.mkdir()
+    ui = make_ui()
+    ui.vars["host"].set("rdp.example.com")
+    assert folder_boxes(ui) == {}
+    ui.vars["folders"].set(f"+{a}\n-{b}")
+    boxes = folder_boxes(ui)
+    assert sorted(boxes) == [f"Photos ({b})", f"Projects ({a})"]
+    pump(ui, lambda: f"/drive:Projects,{a}" in ui.preview.get("1.0", "end"))
+    assert "/drive:Photos" not in ui.preview.get("1.0", "end")
+    boxes[f"Photos ({b})"].invoke()  # ticked
+    assert ui.vars["folders"].get() == f"+{a}\n+{b}"
+    pump(ui, lambda: f"/drive:Photos,{b}" in ui.preview.get("1.0", "end"))
+    remove = {w.master: w for w in widgets(ui) if w.winfo_class() == "TButton"
+              and w.master.master is ui.folder_rows}
+    remove[folder_boxes(ui)[f"Projects ({a})"].master].invoke()  # the Projects row's Remove
+    assert ui.vars["folders"].get() == f"+{b}"
+
+
+def test_the_old_drive_field_moves_into_the_list(make_ui, tmp_path):
+    """A connection saved with the old single folder shows it ticked in the list, and the form
+    does not count that as a change. A folder that is gone says so and is not sent."""
+    ui = make_ui()
+    ui._fill("old", {"host": "h", "drive": str(tmp_path / "share")}, "")
+    assert ui.vars["folders"].get() == f"+{tmp_path / 'share'}" and ui.vars["drive"].get() == ""
+    assert ui._values() == ui.original
+    assert sorted(folder_boxes(ui)) == [f"share ({tmp_path / 'share'})"]
+    texts = [w.cget("text") for w in widgets(ui) if w.winfo_class() == "TLabel"
+             and w.master is ui.folder_rows]
+    assert "This folder isn't there any more; it won't be shared." in texts
+    assert "/drive" not in ui.preview.get("1.0", "end")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason='Windows forbids " in a folder name')
+def test_folders_that_need_a_word(make_ui, tmp_path):
+    """A whole disk warns while ticked; a path with a double quote gets no tick, only why."""
+    quoted = tmp_path / 'say "hi"'
+    quoted.mkdir()
+    ui = make_ui()
+    ui.vars["host"].set("rdp.example.com")
+    ui.vars["folders"].set(f"+/\n+{quoted}")
+    texts = [w.cget("text") for w in widgets(ui) if w.winfo_class() == "TLabel"
+             and w.master is ui.folder_rows]
+    assert ("This shares everything in it with the remote computer. A smaller folder is safer."
+            in texts)
+    assert ("This folder can't be shared: its name or path contains a double quote (\"). "
+            "Rename it, or pick another folder." in texts)
+    assert sorted(folder_boxes(ui)) == ["share (/)"]  # no tick for the quoted one
+    pump(ui, lambda: "/drive:share,/" in ui.preview.get("1.0", "end"))
+    assert "hi" not in ui.preview.get("1.0", "end")

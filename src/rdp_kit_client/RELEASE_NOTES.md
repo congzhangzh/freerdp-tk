@@ -5,6 +5,17 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
+## Unreleased
+
+- **New: Shared folders** (Devices tab), in place of the one "Share folder" field. Add as many
+  folders as you like with *Add a folder…*; each has a tick, and the ticked ones appear on the
+  remote computer while you're connected (the client gets `/drive:<name>,<path>`, `<name>` being
+  the folder's own name): on our Linux server they show at `~/RemoteDrives/<name>`, other servers
+  show them their own way. Untick one to keep it in the list without sharing it; the list is
+  saved per connection, and a folder from the old field comes over ticked. The list warns when a
+  ticked folder is a whole disk or your home folder, and leaves out a folder that is gone (a
+  disk unplugged) or whose path has a double quote.
+
 ## 20261130.6
 
 - Under the hood: the bundled client is FreeRDP 20261130.4 (rdp-release-kit 20261130.5).

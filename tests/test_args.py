@@ -30,8 +30,10 @@ def test_backslashes_in_extra_arguments(monkeypatch):
     assert app.split_extra("/t:#1 /scale:140") == ["/t:#1", "/scale:140"]
 
 
-def test_drive_is_named_after_the_folder():
-    assert "/drive:share,/srv/share" in build_args({"host": "h", "drive": "/srv/share"}, "")
+def test_drive_is_named_after_the_folder(tmp_path):
+    (tmp_path / "share").mkdir()
+    assert f"/drive:share,{tmp_path / 'share'}" in build_args(
+        {"host": "h", "drive": str(tmp_path / "share")}, "")
 
 
 def test_monitor_list_is_parsed():
