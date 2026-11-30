@@ -285,6 +285,59 @@ def parse_ids(text: str) -> list[str]:
     return ids
 
 
-def usb_arg(ids: list[str]) -> str | None:
-    """FreeRDP's /usb argument for these devices ("#" between them), None for none."""
-    return f"/usb:id:{'#'.join(ids)}" if ids else None
+def usb_arg(ids: list[str], usbip: bool = False) -> str | None:
+    """FreeRDP's /usb argument for these devices ("#" between them), None for none. usbip: lend
+    them through usbipd-win (urbdrc's usbip backend, /usb:sys:usbip) instead of libusb."""
+    if not ids:
+        return None
+    return f"/usb:sys:usbip,id:{'#'.join(ids)}" if usbip else f"/usb:id:{'#'.join(ids)}"
+
+
+# usbipd-win's `usbipd list` (its Usbipd/CommandHandlersCli.cs): under "Connected:", one line per
+# device, "BUSID  VID:PID  DEVICE  STATE", the device's description padded to 60 characters; the
+# state is always in English. A hub it can't share has no busid.
+USBIPD_LINE = re.compile(r"^(\d+-\d+)\s+([0-9A-Fa-f]{4}):([0-9A-Fa-f]{4})\s.*?\s"
+                         r"(Attached|Shared \(forced\)|Shared|Allowed|Not shared)\s*$")
+# what the client can import: bound ("Shared"), or let in by a policy rule ("Allowed")
+USBIPD_READY = {"Shared", "Shared (forced)", "Allowed"}
+
+
+def parse_usbipd_list(text: str) -> dict[str, dict]:
+    """usbipd-win's devices by id ("vvvv:pppp"): {"busid", "usbipd"}, usbipd one of "shared"
+    (it can be lent through usbipd-win), "attached" (another client of usbipd-win has it, WSL
+    for example) or "not shared". Of several devices with one id, the readiest counts."""
+    rank = {"shared": 2, "attached": 1, "not shared": 0}
+    out: dict[str, dict] = {}
+    connected = False
+    for line in (text or "").splitlines():
+        if line.startswith("Connected:"):
+            connected = True
+            continue
+        if line.startswith("Persisted:"):
+            break
+        m = USBIPD_LINE.match(line.rstrip()) if connected else None
+        if not m:
+            continue
+        state = ("shared" if m[4] in USBIPD_READY else
+                 "attached" if m[4] == "Attached" else "not shared")
+        key = f"{m[2].lower()}:{m[3].lower()}"
+        if key not in out or rank[state] > rank[out[key]["usbipd"]]:
+            out[key] = {"busid": m[1], "usbipd": state}
+    return out
+
+
+def with_usbipd(devices: list[dict], listing: dict[str, dict] | None) -> list[dict]:
+    """The devices with what usbipd-win says of each ("usbipd", "busid"); "usbipd" is None for
+    all when usbipd-win is not installed (listing None), "not shared" when it doesn't list one."""
+    return [{**d, **(listing.get(d["id"], {"busid": None, "usbipd": "not shared"})
+                     if listing is not None else {"busid": None, "usbipd": None})}
+            for d in devices]
+
+
+def usbip_ids(chosen: list[str], devices: list[dict]) -> list[str]:
+    """Of the chosen devices, the ones usbipd-win shares (lent through it, no Zadig). The
+    client takes one USB backend per connection (FreeRDP keeps the first /usb and ignores
+    another, cmdline.c): when any chosen device is shared, the shared
+    ones go through usbipd-win and the others are not lent (their rows say how to share them)."""
+    shared = {d["id"] for d in devices if d.get("usbipd") == "shared"}
+    return [i for i in chosen if i in shared]

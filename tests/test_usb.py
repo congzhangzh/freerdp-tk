@@ -221,3 +221,90 @@ def test_windows_finds_the_disk_it_runs_from():
     from rdp_kit_client import usb_windows
     boot = usb_windows.boot_disks()
     assert boot, "the disk of %SystemDrive% was not found"
+
+
+# --- usbipd-win (W1b): `usbipd list` as its Usbipd/CommandHandlersCli.cs prints it
+
+USBIPD_LIST = """Connected:
+BUSID  VID:PID    DEVICE                                                        STATE
+1-1    046d:c52b  Logitech USB Input Device, USB Input Device                  Not shared
+1-3    1d6b:0104  Kit Test Device                                               Shared
+1-4    0403:6001  USB Serial Converter                                          Attached
+2-1    0403:6001  USB Serial Converter                                          Allowed
+       0bda:5411  Generic USB Hub                                               Incompatible hub
+3-2    abcd:0001  A  name  with  double  spaces                                 Shared (forced)
+4-1    1234:5678  Another, Not shared in its name                               Attached
+
+Persisted:
+GUID                                  DEVICE
+3a1f5c2e-0000-4000-8000-000000000001  An old device, Shared
+"""
+
+
+def test_usbipd_list_states():
+    got = usb.parse_usbipd_list(USBIPD_LIST)
+    assert got["046d:c52b"] == {"busid": "1-1", "usbipd": "not shared"}
+    assert got["1d6b:0104"] == {"busid": "1-3", "usbipd": "shared"}
+    # two with one id: the one that can be lent counts ("Allowed": a policy rule lets it in)
+    assert got["0403:6001"] == {"busid": "2-1", "usbipd": "shared"}
+    assert got["abcd:0001"] == {"busid": "3-2", "usbipd": "shared"}  # forced, spaces in the name
+    assert got["1234:5678"]["usbipd"] == "attached"  # the state column, not the name
+    assert "0bda:5411" not in got  # a hub it can't share has no busid
+    assert len(got) == 5  # nothing from Persisted:
+    assert usb.parse_usbipd_list("") == {} and usb.parse_usbipd_list("Connected:\n") == {}
+
+
+def test_usbipd_devices_and_what_goes_through_it():
+    devices = [{"id": "1d6b:0104", "winusb": False}, {"id": "0403:6001", "winusb": True},
+               {"id": "046d:c52b", "winusb": False}, {"id": "0781:5581", "winusb": False}]
+    listed = usb.with_usbipd(devices, usb.parse_usbipd_list(USBIPD_LIST))
+    assert [d["usbipd"] for d in listed] == ["shared", "shared", "not shared", "not shared"]
+    assert listed[3]["busid"] is None  # not in usbipd-win's list at all
+    assert all(d["usbipd"] is None for d in usb.with_usbipd(devices, None))  # not installed
+    # one backend per connection: the shared ones go through usbipd-win, in the chosen order
+    assert usb.usbip_ids(["046d:c52b", "0403:6001", "1d6b:0104"], listed) == \
+        ["0403:6001", "1d6b:0104"]
+    assert usb.usbip_ids(["046d:c52b"], listed) == []
+    assert usb.usb_arg(["0403:6001", "1d6b:0104"], usbip=True) == \
+        "/usb:sys:usbip,id:0403:6001#1d6b:0104"
+
+
+def test_build_args_lends_through_usbipd_when_given_its_devices():
+    v = {**app.FIELDS, "host": "pc", "usb": "0781:5581,0403:6001"}
+    usb_args = [a for a in app.build_args(v, "", usbip=["0403:6001"]) if a.startswith("/usb")]
+    assert usb_args == ["/usb:sys:usbip,id:0403:6001"]
+    assert not any(a.startswith("/usb") for a in app.build_args(v, "", usb=False,
+                                                                usbip=["0403:6001"]))
+    assert "/usb:id:0781:5581#0403:6001" in app.build_args(v, "", usbip=None)
+    assert "/usb:id:0781:5581#0403:6001" in app.build_args(v, "", usbip=[])
+
+
+@windows_only
+def test_windows_usbipd_reads_do_not_fail():
+    """On a runner without usbipd-win: nothing installed, the rule unknown or off; never an
+    exception (the list must still build)."""
+    from rdp_kit_client import usb_windows
+    if usb_windows.usbipd_exe() is None:
+        assert usb_windows.usbipd_listing() is None
+    assert usb_windows.usbipd_firewall_open() in (None, False, True)
+
+
+def test_the_app_lends_through_usbipd_only_on_windows_with_the_backend(monkeypatch):
+    """App._usbip_ids: Windows, a client whose /buildconfig lists the usbip backend, a chosen
+    device usbipd-win shares; anything else keeps the usual way (None)."""
+    from types import SimpleNamespace
+    devices = usb.with_usbipd([{"id": "1d6b:0104", "winusb": False},
+                               {"id": "046d:c52b", "winusb": False}],
+                              usb.parse_usbipd_list(USBIPD_LIST))
+    me = SimpleNamespace(usb_devices=devices, buildconfigs={
+        "new": "Build configuration: CHANNEL_URBDRC_CLIENT=ON WITH_URBDRC_USBIP=ON",
+        "old": "Build configuration: CHANNEL_URBDRC_CLIENT=ON"})
+    me._has_usbip = lambda client: app.App._has_usbip(me, client)
+    v = {**app.FIELDS, "usb": "046d:c52b,1d6b:0104"}
+    monkeypatch.setattr(app, "IS_WIN", True)
+    assert app.App._usbip_ids(me, v, "new") == ["1d6b:0104"]
+    assert app.App._usbip_ids(me, v, "old") is None  # a client without the backend
+    assert app.App._usbip_ids(me, v, "unknown") is None  # its build could not be read
+    assert app.App._usbip_ids(me, {**v, "usb": "046d:c52b"}, "new") is None  # none shared
+    monkeypatch.setattr(app, "IS_WIN", False)
+    assert app.App._usbip_ids(me, v, "new") is None

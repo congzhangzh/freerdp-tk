@@ -8,6 +8,8 @@ names), except the device names, which are shown as Windows gives them.
 
 import ctypes
 import os
+import shutil
+import subprocess
 import sys
 import uuid
 from ctypes import wintypes
@@ -262,3 +264,52 @@ def boot_disks() -> set[str] | None:
         setupapi.SetupDiDestroyDeviceInfoList(h)
     # every disk of the Windows volume must have been seen, or it is not known which it is
     return found if numbers <= seen and "" not in found else None
+
+
+# --- usbipd-win (W1b: a device lent without Zadig): the user installs it, never the kit
+USBIPD_TIMEOUT = 10
+# how many enabled firewall rules are named "usbipd" (its installer's): a number in any language
+USBIPD_RULE_QUERY = ("(Get-NetFirewallRule -DisplayName usbipd -ErrorAction SilentlyContinue"
+                     " | Where-Object Enabled -eq True | Measure-Object).Count")
+
+
+def usbipd_exe() -> str | None:
+    """usbipd-win's command line program, when it is installed (its installer puts it on PATH
+    and in Program Files\\usbipd-win)."""
+    found = shutil.which("usbipd")
+    if found:
+        return found
+    path = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "usbipd-win",
+                        "usbipd.exe")
+    return path if os.path.isfile(path) else None
+
+
+def usbipd_listing() -> str | None:
+    """What `usbipd list` says (no administrator rights needed); None when usbipd-win is not
+    installed or did not answer. Only its ASCII columns are used (busid, VID:PID, state), so
+    the console code page of the device names does not matter."""
+    exe = usbipd_exe()
+    if not exe:
+        return None
+    try:
+        done = subprocess.run([exe, "list"], capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=USBIPD_TIMEOUT,
+                              creationflags=subprocess.CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 and "Connected:" in done.stdout else None
+
+
+def usbipd_firewall_open() -> bool | None:
+    """Whether usbipd-win's firewall rule ("usbipd", its installer's: TCP 3240 for the local
+    subnets) is on, which lets other computers take a shared device; None when it can't be
+    told. PowerShell's Get-NetFirewallRule answers True/False in any Windows language."""
+    try:
+        done = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", USBIPD_RULE_QUERY],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=USBIPD_TIMEOUT, creationflags=subprocess.CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    text = done.stdout.strip()
+    return (text != "0") if done.returncode == 0 and text.isdigit() else None
