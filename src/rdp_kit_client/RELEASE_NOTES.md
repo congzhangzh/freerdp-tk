@@ -5,7 +5,7 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
-## Unreleased
+## 20261130.2
 
 - USB devices (preview) on Windows can now be shared: the bundled Windows client is built with USB.
   A device still needs the WinUSB driver once, with Zadig (see "USB devices" in the kit's README), and must be
