@@ -7,7 +7,7 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 
 ## Unreleased
 
-- Under the hood: the bundled client is FreeRDP 20261130.5 (rdp-release-kit 20261130.6).
+- Under the hood: the bundled client is FreeRDP 20261130.6 (rdp-release-kit 20261130.7).
 
 ## 20261130.7
 
