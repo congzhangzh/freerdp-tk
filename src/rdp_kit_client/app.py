@@ -259,6 +259,9 @@ CAMERA_BUILT = "CHANNEL_RDPECAM_CLIENT=ON"
 # USB devices (MS-RDPEUSB, FreeRDP's urbdrc): the ticked ones go as /usb:id:<vid>:<pid>#...;
 # a client has the channel when its /buildconfig lists it. Nothing is ticked by default.
 USB_BUILT = "CHANNEL_URBDRC_CLIENT=ON"
+# urbdrc's usbip backend (/usb:sys:usbip): on Windows, a device usbipd-win shares goes through it
+# (no Zadig); the client has it when its /buildconfig lists this
+USBIP_BUILT = "WITH_URBDRC_USBIP=ON"
 CAMERA_SINCE = "20261128.2"  # the kit's first FreeRDP with the camera channel and that line
 # What a FreeRDP server measured, sent over its statistics channel (FreeRDP::Advanced::Stats,
 # the kit's FreeRDP since 20261121.5): the overlay's rows Server frames and Server times.
@@ -958,13 +961,15 @@ def split_extra(text: str) -> list[str]:
 
 def build_args(v: dict, password: str, values: dict | None = None,
                server_stats: bool = True, camera: bool = True, udp: bool = False,
-               usb: bool = True) -> list[str]:
+               usb: bool = True, usbip: list[str] | None = None) -> list[str]:
     """Client arguments for the connection settings v, without the program name.
 
     values fills the placeholders in the proxy and the extra arguments. server_stats:
     with live stats, also the server's rows (+astats); False for a client without them.
     camera: False for a client without the camera channel, which then gets none.
     usb: False for a client without USB (urbdrc), which then gets no /usb.
+    usbip: the chosen devices usbipd-win shares (Windows, a client with the usbip backend):
+    they go through it (/usb:sys:usbip) and the other chosen ones are not lent.
     udp: True for a client built with UDP, which then gets /multitransport:udp and
     +auto-reconnect when the box is ticked and /multitransport:tcp-only when it is not; any
     other client gets none of them.
@@ -1030,7 +1035,7 @@ def build_args(v: dict, password: str, values: dict | None = None,
         args.append(CAMERA_ARG)
     usb_ids = usbdev.parse_ids(v["usb"])
     if usb_ids and usb:
-        args.append(usbdev.usb_arg(usb_ids))
+        args.append(usbdev.usb_arg(usbip, usbip=True) if usbip else usbdev.usb_arg(usb_ids))
     if v["home_drive"]:
         args.append("+home-drive")
     # the ticked shared folders (folders.py), and the old single "drive" field's folder
@@ -2470,6 +2475,13 @@ class App(ttk.Frame):
             ttk.Label(f, text=tr("On Windows, plug a device in before you connect."),
                       foreground="gray", wraplength=460, justify="left").grid(
                 row=row + 5, column=0, columnspan=2, sticky="w")
+            # usbipd-win (W1b): the tip when it isn't installed, the firewall warning when its
+            # rule is on (_usb_show)
+            self.usbipd_note = ttk.Label(f, text="", foreground="gray", wraplength=460,
+                                         justify="left")
+            self.usbipd_note.grid(row=row + 6, column=0, columnspan=2, sticky="w")
+        self.usbipd_listed = False  # whether usbipd-win answered `usbipd list` (Windows)
+        self.usbipd_firewall = None  # its firewall rule on: True / False / None (unknown)
         self.vars["usb"].trace_add("write", lambda *_: self._usb_show())
         self.usb_devices = []
         self._usb_refresh()
@@ -2483,10 +2495,34 @@ class App(ttk.Frame):
         except Exception as e:  # noqa: BLE001 (Windows' ctypes path may raise more than OSError)
             self._log(f"USB devices: cannot list them: {e}")
             self.usb_devices = []
+        if IS_WIN:
+            self._usbipd_refresh()
         self._usb_show()
         # whether the client has USB: its /buildconfig, asked on another thread (as for UDP)
         # once the window is built; its answer greys the list out or not
         self.after_idle(lambda: self.winfo_exists() and self._udp_state(background=True))
+
+    def _usbipd_refresh(self):
+        """Windows: what usbipd-win says of each device (shared, in use, not shared), when it is
+        installed; its firewall rule is asked once, on another thread (PowerShell is slow)."""
+        from rdp_kit_client import usb_windows
+        try:
+            listing = usb_windows.usbipd_listing()
+        except Exception as e:  # noqa: BLE001 (a broken install must not stop the list)
+            self._log(f"USB devices: usbipd-win did not answer: {e}")
+            listing = None
+        self.usbipd_listed = listing is not None
+        self.usb_devices = usbdev.with_usbipd(
+            self.usb_devices, usbdev.parse_usbipd_list(listing) if listing is not None else None)
+        if self.usbipd_listed and self.usbipd_firewall is None:
+            def ask():
+                open_ = usb_windows.usbipd_firewall_open()
+                self.after(0, lambda: self.winfo_exists() and self._usbipd_firewall(open_))
+            threading.Thread(target=ask, daemon=True).start()
+
+    def _usbipd_firewall(self, open_: bool | None):
+        self.usbipd_firewall = open_
+        self._usb_show()
 
     def _usb_show(self):
         """The rows for the listed devices, ticked as the connection saved them."""
@@ -2507,6 +2543,10 @@ class App(ttk.Frame):
                 var = tk.BooleanVar(value=d["id"] in chosen)
                 text = tr("{name} [{kind}] ({id})", name=d["name"] or tr("Unknown device"),
                           kind=tr(d["kind"]), id=d["id"])
+                through = (d.get("usbipd") == "shared" and client
+                           and self._has_usbip(client) is True)
+                if through:
+                    text += " " + tr("(through usbipd-win)")
                 box = ttk.Checkbutton(self.usb_rows, text=text, variable=var,
                                       command=lambda d=d, var=var: self._usb_tick(d["id"],
                                                                                   var.get()))
@@ -2519,15 +2559,28 @@ class App(ttk.Frame):
                         "devices\" in the README (one command, once)."),
                         foreground="gray", wraplength=440, justify="left").pack(
                         anchor="w", padx=(24, 0))
-                if d.get("winusb") is False and d["id"] in chosen:
-                    ttk.Label(self.usb_rows, text=tr(
-                        "This device still uses its Windows driver. To share it, give it WinUSB "
-                        "once with Zadig: see \"USB devices\" in the README."),
-                        foreground="gray", wraplength=440, justify="left").pack(
-                        anchor="w", padx=(24, 0))
+                hint = None
+                if d["id"] in chosen and d.get("usbipd") == "attached":
+                    hint = tr("In use by another usbipd-win client (for example WSL).")
+                elif (d["id"] in chosen and d.get("usbipd") == "not shared" and d.get("busid")
+                      and d.get("winusb") is False):
+                    hint = tr("To share this device without Zadig, run once as administrator: "
+                              "usbipd bind --busid {busid}", busid=d["busid"])
+                elif d.get("winusb") is False and d["id"] in chosen and not through:
+                    hint = tr("This device still uses its Windows driver. To share it, give it "
+                              "WinUSB once with Zadig: see \"USB devices\" in the README.")
+                if hint:
+                    ttk.Label(self.usb_rows, text=hint, foreground="gray", wraplength=440,
+                              justify="left").pack(anchor="w", padx=(24, 0))
             self.usb_state_note.configure(text=tr(
                 "This client was built without USB, so it can't share devices.")
                 if without else "")
+            if getattr(self, "usbipd_note", None) is not None:
+                self.usbipd_note.configure(text=tr(
+                    "Tip: with usbipd-win installed, devices don't need Zadig: see \"USB "
+                    "devices\" in the kit's README.") if not self.usbipd_listed else tr(
+                    "usbipd-win lets other computers on your network take shared devices; turn "
+                    "its firewall rule off (README).") if self.usbipd_firewall else "")
         finally:
             self.usb_showing = False
 
@@ -2690,6 +2743,19 @@ class App(ttk.Frame):
         text = self.buildconfigs.get(client)
         return None if text is None else USB_BUILT in text
 
+    def _has_usbip(self, client: str) -> bool | None:
+        """Whether the client has urbdrc's usbip backend (usbipd-win), by its /buildconfig."""
+        text = self.buildconfigs.get(client)
+        return None if text is None else USBIP_BUILT in text
+
+    def _usbip_ids(self, v: dict, client: str) -> list[str] | None:
+        """The chosen devices to lend through usbipd-win, None for the usual way (libusb):
+        Windows only, a client with the backend, at least one chosen device shared."""
+        if not IS_WIN or self._has_usbip(client) is not True:
+            return None
+        return usbdev.usbip_ids(usbdev.parse_ids(v["usb"]),
+                                getattr(self, "usb_devices", [])) or None
+
     def _has_udp(self, client: str) -> bool | None:
         """Whether the client was built with UDP, by its /buildconfig; None when that could
         not be read (it then gets no /multitransport at all: a client without UDP refuses a
@@ -2706,7 +2772,8 @@ class App(ttk.Frame):
                               server_stats=self._knows(client, SERVER_STATS_ARG),
                               camera=self._has_camera(client) is True,
                               udp=self._has_udp(client) is True,
-                              usb=self._has_usb(client) is True)
+                              usb=self._has_usb(client) is True,
+                              usbip=self._usbip_ids(v, client))
         except ValueError as e:  # unbalanced quotes in the extra arguments
             return tr("error in extra arguments: {error}", error=e)
         return join_command([client, *args])
@@ -2925,7 +2992,8 @@ class App(ttk.Frame):
             camera = has_camera is True
             udp = self._has_udp(client) is True
             usb = self._has_usb(client) is True
-            args = build_args(v, password or "", values, server_stats, camera, udp, usb)
+            usbip = self._usbip_ids(v, client)
+            args = build_args(v, password or "", values, server_stats, camera, udp, usb, usbip)
         except ValueError as e:
             messagebox.showerror(NAME, tr("{name}: extra arguments: {error}", name=name, error=e))
             return False
@@ -2933,7 +3001,8 @@ class App(ttk.Frame):
             messagebox.showerror(NAME, tr("{name}: values must not contain line breaks.", name=name))
             return False
 
-        shown = build_args(v, HIDDEN if password else "", values, server_stats, camera, udp, usb)
+        shown = build_args(v, HIDDEN if password else "", values, server_stats, camera, udp, usb,
+                           usbip)
         notes = [f"started: {join_command([client, *shown])}"]
         named = shared_folders.drive_args(
             shared_folders.with_legacy(shared_folders.parse(v["folders"]), v["drive"]))[1]
@@ -2942,6 +3011,12 @@ class App(ttk.Frame):
             notes.append("shared folders: " + "; ".join(f"{name} = {path}" for name, path in named)
                          + " (on the kit's Linux server: ~/RemoteDrives/<name>; other servers "
                          "show them their own way)")
+        if usbip:
+            # one USB backend per connection: the chosen devices usbipd-win doesn't share stay
+            left = [i for i in usbdev.parse_ids(v["usb"]) if i not in usbip]
+            if left:
+                notes.append(f"USB: lent through usbipd-win: {', '.join(usbip)}; not lent "
+                             f"(not shared by usbipd-win): {', '.join(left)}")
         stdin = "".join(a + "\n" for a in args)
         session = Session(name, v, values, [client, "/args-from:stdin"], stdin, notes,
                           self.output)
