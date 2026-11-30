@@ -456,6 +456,19 @@ def test_udp_only_when_ticked_and_tcp_only_otherwise():
         ["/multitransport:udp"]
 
 
+def test_udp_ticked_also_reconnects():
+    """A ticked box also gets +auto-reconnect (a dead UDP path ends the connection, the client
+    comes back on TCP); unticked, or a client without UDP, gets none; -auto-reconnect in the
+    extra arguments comes after it and so still wins."""
+    ticked = build_args({"host": "h", "udp": True}, "", udp=True)
+    assert "+auto-reconnect" in ticked
+    assert ticked.index("+auto-reconnect") == ticked.index("/multitransport:udp") + 1
+    assert "+auto-reconnect" not in build_args({"host": "h"}, "", udp=True)
+    assert "+auto-reconnect" not in build_args({"host": "h", "udp": True}, "")
+    off = build_args({"host": "h", "udp": True, "extra": "-auto-reconnect"}, "", udp=True)
+    assert off.index("-auto-reconnect") > off.index("+auto-reconnect")
+
+
 @pytest.mark.parametrize("said, has", [
     ("Build configuration: WITH_GFX_AV1=ON WITH_RDPEUDP=ON WITH_RDPEUDP_DEFAULT=OFF", True),
     ("Build configuration: WITH_RDPEUDP=ON WITH_RDPEUDP_SERVER=ON", True),  # upstream's

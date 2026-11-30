@@ -261,14 +261,19 @@ CAMERA_SINCE = "20261128.2"  # the kit's first FreeRDP with the camera channel a
 # and the overlay has no server rows. A client that does not know the flag stops on it
 # ("Unexpected keyword", exit 23), so it goes only to a client whose help lists it.
 SERVER_STATS_ARG = "+astats"
-# RDP's UDP transport (MS-RDPEUDP), offered only by Windows' own Remote Desktop, on a direct
-# connection. A client built with it (/buildconfig lists WITH_RDPEUDP=ON) switches to UDP when
+# RDP's UDP transport (MS-RDPEUDP), offered by Windows' own Remote Desktop, and by the kit's
+# Linux host after `rdp-kit-server install --udp`, on a direct connection. A client built with it (/buildconfig lists WITH_RDPEUDP=ON) switches to UDP when
 # the server offers it unless told /multitransport:tcp-only: FreeRDP's own default is UDP, the
 # kit's clients' (FreeRDP 20261129.3, WITH_RDPEUDP_DEFAULT=OFF) is TCP. So a client with UDP
 # gets udp when the box is ticked and tcp-only when it is not: TCP unless ticked, whoever built
 # the client. A client without UDP gets neither (its /multitransport takes no value), and the
 # box is shown disabled.
+# A ticked box also gets +auto-reconnect: the channels that moved onto UDP have no way back to
+# TCP ([MS-RDPEDYC] Soft-Sync), so when the UDP path dies the connection ends, and the client
+# comes back on TCP by itself; the desktop stays. -auto-reconnect in the extra arguments, which
+# come last, still turns it off.
 UDP_ARG, TCP_ONLY_ARG = "/multitransport:udp", "/multitransport:tcp-only"
+UDP_RECONNECT_ARG = "+auto-reconnect"
 UDP_BUILT = "WITH_RDPEUDP=ON"
 
 
@@ -954,8 +959,9 @@ def build_args(v: dict, password: str, values: dict | None = None,
     with live stats, also the server's rows (+astats); False for a client without them.
     camera: False for a client without the camera channel, which then gets none.
     usb: False for a client without USB (urbdrc), which then gets no /usb.
-    udp: True for a client built with UDP, which then gets /multitransport:udp when the box is
-    ticked and /multitransport:tcp-only when it is not; any other client gets neither.
+    udp: True for a client built with UDP, which then gets /multitransport:udp and
+    +auto-reconnect when the box is ticked and /multitransport:tcp-only when it is not; any
+    other client gets none of them.
     """
     v = {**FIELDS, **v}
     args = [f"/v:{v['host'].strip()}"]
@@ -973,7 +979,7 @@ def build_args(v: dict, password: str, values: dict | None = None,
         args.append(f"/proxy:{expand(v['proxy'].strip(), values)}")
     args.append(f"/cert:{v['cert']}")
     if udp:
-        args.append(UDP_ARG if v["udp"] else TCP_ONLY_ARG)
+        args += [UDP_ARG, UDP_RECONNECT_ARG] if v["udp"] else [TCP_ONLY_ARG]
     if v["fullscreen"]:
         args.append("/f")
     elif v["size"].strip():
