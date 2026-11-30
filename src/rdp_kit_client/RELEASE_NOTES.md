@@ -5,6 +5,13 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
+## Unreleased
+
+- USB devices (preview) on Windows can now be shared: the bundled Windows client is built with USB.
+  A device still needs the WinUSB driver once, with Zadig (see "USB devices" in the kit's README), and must be
+  plugged in before you connect.
+- Under the hood: the bundled client is FreeRDP 20261129.5 (rdp-release-kit 20261130.1).
+
 ## 20261130.1
 
 - Fixed: with one monitor picked, logging in to our servers failed (the connection closed right after the
