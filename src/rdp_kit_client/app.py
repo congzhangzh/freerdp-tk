@@ -40,6 +40,7 @@ from pathlib import Path
 from tkinter import filedialog, font, messagebox, simpledialog, ttk
 
 from rdp_kit_client import __version__, about, credentials, i18n
+from rdp_kit_client import folders as shared_folders
 from rdp_kit_client import usb as usbdev
 from rdp_kit_client.i18n import tr
 from rdp_kit_client.names import NAME, adopt_old_config, config_dir, env, take_notice
@@ -118,7 +119,7 @@ FIELDS = {  # name -> default; everything a saved connection stores
     "microphone": False, "camera": False, "home_drive": False, "drive": "", "log_level": "(default)",
     "udp": False, "extra": "", "proxy": "", "pre": "", "pre_async": False, "pre_cleanup": True,
     "pre_wait_kind": WAIT_PORT, "pre_wait": "", "pre_timeout": "", "post": "",
-    "remember_password": True, "usb": "",
+    "remember_password": True, "usb": "", "folders": "",
 }
 PLACEHOLDERS = "%h host   %p port   %u user   %L a free local port   %% a %"
 WAIT_KINDS = (WAIT_PORT, WAIT_OUTPUT, WAIT_TIME)
@@ -1015,9 +1016,9 @@ def build_args(v: dict, password: str, values: dict | None = None,
         args.append(usbdev.usb_arg(usb_ids))
     if v["home_drive"]:
         args.append("+home-drive")
-    if v["drive"].strip():
-        path = v["drive"].strip()
-        args.append(f"/drive:{Path(path).name or 'share'},{path}")
+    # the ticked shared folders (folders.py), and the old single "drive" field's folder
+    args += shared_folders.drive_args(
+        shared_folders.with_legacy(shared_folders.parse(v["folders"]), v["drive"]))[0]
     if v["log_level"] != "(default)":
         args.append(f"/log-level:{v['log_level']}")
     return args + split_extra(expand(v["extra"], values))
@@ -2094,13 +2095,94 @@ class App(ttk.Frame):
         ttk.Label(f, text=tr("Share this computer's camera"), foreground="gray").grid(
             row=4, column=1, sticky="w")
         self._check(f, 5, tr("Share home folder"), "home_drive")
-        drive = ttk.Frame(f)
-        ttk.Entry(drive, textvariable=self.vars["drive"]).pack(side="left", fill="x", expand=True)
-        ttk.Button(drive, text=GLYPHS["dots"], width=3,
-                   command=self._browse_drive).pack(side="left")
-        self._row(f, 6, tr("Share folder"), drive, "drive")
+        self._folders_section(f, 6)
         self._usb_section(f, 7)
         return f
+
+    def _folders_section(self, f, row: int):
+        """Shared folders: one tick per folder this connection may offer the remote computer
+        as a drive, nothing ticked by default, saved per connection (folders.py)."""
+        box = ttk.Frame(f)
+        box.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(8, 2))
+        head = ttk.Frame(box)
+        head.pack(fill="x")
+        title = ttk.Label(head, text=tr("Shared folders"))
+        title.pack(side="left")
+        self.marks.append((title, {"folders", "drive"}))
+        ttk.Button(head, text=tr("Add a folder…"), command=self._folders_add).pack(side="right")
+        self.folder_rows = ttk.Frame(box)
+        self.folder_rows.pack(fill="x", pady=2)
+        ttk.Label(box, text=tr("The folders you add here appear on the remote computer while "
+                               "you're connected (on our Linux server, in ~/RemoteDrives). "
+                               "Anything there can read and change them."),
+                  foreground="gray", wraplength=460, justify="left").pack(anchor="w")
+        self.vars["folders"].trace_add("write", lambda *_: self._folders_show())
+        self._folders_show()
+
+    def _folders_show(self):
+        """The rows for the listed folders, ticked as the connection saved them."""
+        if getattr(self, "folders_showing", False):
+            return
+        self.folders_showing = True  # ticking writes vars["folders"], which calls this again
+        try:
+            for child in self.folder_rows.winfo_children():
+                child.destroy()
+            entries = shared_folders.parse(self.vars["folders"].get())
+            if not entries:
+                ttk.Label(self.folder_rows, text=tr("No folder is shared. Add one to use your "
+                                                    "files on the remote computer."),
+                          foreground="gray", wraplength=440, justify="left").pack(anchor="w")
+            # the names the ticked ones go with (they depend on which are ticked)
+            named = {path: name for name, path in shared_folders.drive_args(entries)[1]}
+            for on, path in entries:
+                row = ttk.Frame(self.folder_rows)
+                row.pack(fill="x")
+                var = tk.BooleanVar(value=on)
+                text = f"{named.get(path, Path(path).name or path)} ({path})"
+                if shared_folders.sendable(path):
+                    ttk.Checkbutton(row, text=text, variable=var, command=lambda p=path, var=var:
+                                    self._folders_tick(p, var.get())).pack(side="left")
+                else:  # FreeRDP can't be given it: no tick, only the folder and why (below)
+                    ttk.Label(row, text=text).pack(side="left", padx=(24, 0))
+                ttk.Button(row, text=tr("Remove"), command=lambda p=path:
+                           self._folders_remove(p)).pack(side="right")
+                hint = None
+                if not shared_folders.sendable(path):
+                    hint = tr("This folder can't be shared: its name or path contains a double "
+                              "quote (\"). Rename it, or pick another folder.")
+                elif not os.path.isdir(path):
+                    hint = tr("This folder isn't there any more; it won't be shared.")
+                elif on and shared_folders.is_whole(path):
+                    hint = tr("This shares everything in it with the remote computer. A smaller "
+                              "folder is safer.")
+                if hint:
+                    ttk.Label(self.folder_rows, text=hint, foreground="gray", wraplength=440,
+                              justify="left").pack(anchor="w", padx=(24, 0))
+        finally:
+            self.folders_showing = False
+
+    def _folders_set(self, entries: list[tuple[bool, str]]):
+        self.vars["folders"].set(shared_folders.format(entries))
+
+    def _folders_tick(self, path: str, on: bool):
+        self._folders_set([(on if p == path else o, p)
+                           for o, p in shared_folders.parse(self.vars["folders"].get())])
+
+    def _folders_remove(self, path: str):
+        self._folders_set([(o, p) for o, p in shared_folders.parse(self.vars["folders"].get())
+                           if p != path])
+
+    def _folders_add(self):
+        """A folder picked with the system's dialog joins the list, ticked."""
+        path = filedialog.askdirectory(title=tr("Folder to share"))
+        if not path:
+            return
+        path = str(Path(path))  # the system's own separators (C:\Users\..., not C:/Users/...)
+        entries = shared_folders.parse(self.vars["folders"].get())
+        if any(p == path for _, p in entries):
+            self._folders_tick(path, True)  # already listed: ticked now
+        else:
+            self._folders_set([*entries, (True, path)])
 
     def _usb_section(self, f, row: int):
         """USB devices (preview): one tick per device this computer could lend the remote
@@ -2590,6 +2672,13 @@ class App(ttk.Frame):
 
         shown = build_args(v, HIDDEN if password else "", values, server_stats, camera, udp, usb)
         notes = [f"started: {join_command([client, *shown])}"]
+        named = shared_folders.drive_args(
+            shared_folders.with_legacy(shared_folders.parse(v["folders"]), v["drive"]))[1]
+        if named:
+            # where they show up: our shadow server mounts each one in the session's home
+            notes.append("shared folders: " + "; ".join(f"{name} = {path}" for name, path in named)
+                         + " (on the kit's Linux server: ~/RemoteDrives/<name>; other servers "
+                         "show them their own way)")
         stdin = "".join(a + "\n" for a in args)
         session = Session(name, v, values, [client, "/args-from:stdin"], stdin, notes,
                           self.output)
@@ -2850,6 +2939,11 @@ class App(ttk.Frame):
         self.name.set(name)
         for key, default in FIELDS.items():
             self.vars[key].set(data.get(key, default))
+        # the old single "drive" folder moves into the list, ticked (saved so on the next Save)
+        if self.vars["drive"].get().strip():
+            self.vars["folders"].set(shared_folders.format(shared_folders.with_legacy(
+                shared_folders.parse(self.vars["folders"].get()), self.vars["drive"].get())))
+            self.vars["drive"].set("")
         self.password.set(password)
         self.original = self._values()
         self._refresh_changes()
@@ -3037,10 +3131,6 @@ class App(ttk.Frame):
 
         wait()
 
-    def _browse_drive(self):
-        path = filedialog.askdirectory(title=tr("Folder to share"))
-        if path:
-            self.vars["drive"].set(path)
 
 
 def main():
