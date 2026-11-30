@@ -306,9 +306,10 @@ def client_buildconfig(client: str) -> str | None:
 def udp_line(built: bool) -> str:
     """The line under the UDP box: its help, or why it is disabled (the product owner's words)."""
     if built:
-        return tr("Can be smoother on Wi-Fi or long distances. Only Windows' own Remote Desktop "
-                  "offers it, on a direct connection; through SSH, and with our own servers, "
-                  "the connection stays on TCP.")
+        return tr("Can be smoother on Wi-Fi or long distances. It needs a direct connection, not SSH: "
+                  "the same network, or your own mesh. Windows' own Remote Desktop offers it, and so "
+                  "does our Linux server installed with --udp. If UDP drops, the client reconnects "
+                  "over TCP; your desktop stays as it was.")
     return tr("This client was built without UDP, so it always uses TCP.")
 
 

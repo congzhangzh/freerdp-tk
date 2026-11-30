@@ -7,6 +7,8 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 
 ## Unreleased
 
+- The UDP box now works with our own Linux server too (installed with `--udp`); if UDP drops,
+  the client reconnects over TCP by itself.
 - Under the hood: the bundled client is FreeRDP 20261130.10 (rdp-release-kit 20261130.11).
 
 ## 20261130.11

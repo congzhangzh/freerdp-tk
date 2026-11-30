@@ -328,8 +328,8 @@ TEXTS = {
         # Advanced
         "Log level": "日志级别",
         "Use UDP when the server offers it": "服务器支持时使用 UDP",
-        "Can be smoother on Wi-Fi or long distances. Only Windows' own Remote Desktop offers it, on a direct connection; through SSH, and with our own servers, the connection stays on TCP.":
-            "在 Wi-Fi 或远距离连接时可能更流畅。目前只有 Windows 自带的远程桌面在直接连接时提供它；通过 SSH 或连接我们自己的服务器时，仍然使用 TCP。",
+        "Can be smoother on Wi-Fi or long distances. It needs a direct connection, not SSH: the same network, or your own mesh. Windows' own Remote Desktop offers it, and so does our Linux server installed with --udp. If UDP drops, the client reconnects over TCP; your desktop stays as it was.":
+            "在 Wi-Fi 或远距离连接时可能更流畅。它需要直接连接，不能经过 SSH：同一个网络，或者你自己的网状网络。Windows 自带的远程桌面提供它，用 --udp 安装的我们的 Linux 服务器也提供。如果 UDP 断了，客户端会改用 TCP 重新连接，你的桌面保持原样。",
         "This client was built without UDP, so it always uses TCP.":
             "这个客户端构建时没有包含 UDP，所以始终使用 TCP。",
         "Extra arguments": "额外参数",
@@ -618,8 +618,8 @@ TEXTS = {
         "This folder can't be shared: its name or path contains a double quote (\"). Rename it, or pick another folder.": "このフォルダーは共有できません。名前かパスに二重引用符(\")が含まれています。名前を変えるか、別のフォルダーを選んでください。",
         "Log level": "ログレベル",
         "Use UDP when the server offers it": "サーバーが対応していればUDPを使う",
-        "Can be smoother on Wi-Fi or long distances. Only Windows' own Remote Desktop offers it, on a direct connection; through SSH, and with our own servers, the connection stays on TCP.":
-            "Wi-Fiや遠距離の接続で、より滑らかになることがあります。対応しているのは直接接続したWindows自身のリモートデスクトップだけです。SSH経由や私たちのサーバーでは、TCPのままです。",
+        "Can be smoother on Wi-Fi or long distances. It needs a direct connection, not SSH: the same network, or your own mesh. Windows' own Remote Desktop offers it, and so does our Linux server installed with --udp. If UDP drops, the client reconnects over TCP; your desktop stays as it was.":
+            "Wi-Fiや遠距離の接続で、より滑らかになることがあります。SSH経由ではなく、直接の接続が必要です(同じネットワーク、または自分のメッシュ)。対応しているのは、Windows自身のリモートデスクトップと、--udp付きでインストールした私たちのLinuxサーバーです。UDPが切れると、クライアントはTCPで再接続し、デスクトップはそのまま残ります。",
         "This client was built without UDP, so it always uses TCP.":
             "このクライアントはUDPなしでビルドされているため、常にTCPを使います。",
         "Extra arguments": "追加の引数",
@@ -907,8 +907,8 @@ TEXTS = {
         "This folder can't be shared: its name or path contains a double quote (\"). Rename it, or pick another folder.": "Ce dossier ne peut pas être partagé : son nom ou son chemin contient un guillemet droit (\"). Renommez-le ou choisissez un autre dossier.",
         "Log level": "Niveau de journal",
         "Use UDP when the server offers it": "Utiliser l'UDP si le serveur le propose",
-        "Can be smoother on Wi-Fi or long distances. Only Windows' own Remote Desktop offers it, on a direct connection; through SSH, and with our own servers, the connection stays on TCP.":
-            "Peut être plus fluide en Wi-Fi ou sur de longues distances. Seul le Bureau à distance de Windows le propose, en connexion directe ; via SSH et avec nos propres serveurs, la connexion reste en TCP.",
+        "Can be smoother on Wi-Fi or long distances. It needs a direct connection, not SSH: the same network, or your own mesh. Windows' own Remote Desktop offers it, and so does our Linux server installed with --udp. If UDP drops, the client reconnects over TCP; your desktop stays as it was.":
+            "Peut être plus fluide en Wi-Fi ou sur de longues distances. Il faut une connexion directe, pas SSH : le même réseau, ou votre propre maillage. Le Bureau à distance de Windows le propose, ainsi que notre serveur Linux installé avec --udp. Si l'UDP tombe, le client se reconnecte en TCP ; votre bureau reste tel quel.",
         "This client was built without UDP, so it always uses TCP.":
             "Ce client a été compilé sans UDP : il utilise toujours le TCP.",
         "Extra arguments": "Arguments supplémentaires",
