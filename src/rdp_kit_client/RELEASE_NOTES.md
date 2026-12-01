@@ -5,6 +5,10 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
+## Unreleased
+
+- Under the hood: the bundled client is FreeRDP 20261201.1 (rdp-release-kit 20261201.3).
+
 ## 20261201.2
 
 - **New: HEVC 4:4:4.** *Display → Graphics codec* has a new choice, *HEVC:i444,AV1*: HEVC that keeps every pixel's own colour, so coloured text stays sharp, in 10-bit where this computer can decode it. You get AV1 instead when the server can't send HEVC 4:4:4 (the kit's servers can from 20261201.2 on), and on a Mac, which can't decode it yet.
