@@ -2072,9 +2072,9 @@ class App(ttk.Frame):
         ttk.Button(tools, text=tr("Default order"),
                    command=lambda: self.vars["gfx"].set(codec_list.DEFAULT_SETTING)).pack(
             side="left")
-        self.codec_note = ttk.Label(tools, text="", foreground="gray", wraplength=360,
-                                    justify="left")
-        self.codec_note.pack(side="left", padx=(8, 0))
+        self.codec_note = ttk.Label(box, text="", foreground="gray", wraplength=460,
+                                    justify="left")  # under the button: a whole line to wrap in
+        self.codec_note.pack(anchor="w")
         strict = ttk.Frame(box)
         strict.pack(anchor="w", pady=(4, 0))
         ttk.Label(strict, text=tr("If the server sends none of these:")).pack(side="left")
