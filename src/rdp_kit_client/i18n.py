@@ -415,11 +415,11 @@ TEXTS = {
             "断开连接",
         "The client offers the ticked codecs in this order; the server picks the first it can send. 4:4:4 keeps coloured text sharp; 10-bit gives smoother gradients.":
             "客户端按这个顺序提供勾选的编解码器，服务器选第一个它能发的。4:4:4 让彩色文字清晰；10 位让渐变更平滑。",
-        "Automatic: the client's own order. Change a row to make it your list.":
-            "自动：客户端自己的顺序。改动任意一行，它就成为你的列表。",
-        "Off: no graphics pipeline (an earlier setting). Change a row to use the list.":
-            "关闭：不用图形管线（以前的设置）。改动任意一行即可使用列表。",
-        "Saved as /gfx:{value}, which this list can't show. Change a row to replace it.":
+        "Automatic: the client's default order. Change any row to make the list your own.":
+            "自动：客户端的默认顺序。改动任意一行，列表就按你的来。",
+        "Off: the older picture mode, without these codecs (an earlier setting). Change any row to use the list.":
+            "关闭：较旧的画面方式，不用这些编解码器（以前的设置）。改动任意一行即可使用列表。",
+        "Saved as /gfx:{value}, which this list can't show. Change any row to replace it.":
             "保存为 /gfx:{value}，此列表无法显示。改动任意一行即可替换它。",
         "10-bit":
             "10 位",
@@ -726,7 +726,7 @@ TEXTS = {
         "Planar, ClearCodec and uncompressed: always there, for what the others leave":
             "Planar、ClearCodec、非圧縮：常に有効で、ほかのコーデックが扱わない部分に使われます",
         "Default order":
-            "既定の順番",
+            "既定の順序",
         "If the server sends none of these:":
             "サーバーがこのどれも送らない場合：",
         "use what it sends (default)":
@@ -735,11 +735,11 @@ TEXTS = {
             "切断する",
         "The client offers the ticked codecs in this order; the server picks the first it can send. 4:4:4 keeps coloured text sharp; 10-bit gives smoother gradients.":
             "クライアントは、チェックしたコーデックをこの順番で示し、サーバーは送れる最初のものを選びます。4:4:4 は色付きの文字をくっきりさせ、10 ビットはグラデーションをなめらかにします。",
-        "Automatic: the client's own order. Change a row to make it your list.":
-            "自動: クライアント自身の順番です。どれかの行を変えると、あなたのリストになります。",
-        "Off: no graphics pipeline (an earlier setting). Change a row to use the list.":
-            "オフ: グラフィックパイプラインを使いません(以前の設定)。どれかの行を変えるとリストを使います。",
-        "Saved as /gfx:{value}, which this list can't show. Change a row to replace it.":
+        "Automatic: the client's default order. Change any row to make the list your own.":
+            "自動：クライアントの既定の順序です。どれかの行を変えると、自分のリストになります。",
+        "Off: the older picture mode, without these codecs (an earlier setting). Change any row to use the list.":
+            "オフ：これらのコーデックを使わない、古い画面の方式です（以前の設定）。どれかの行を変えるとリストを使います。",
+        "Saved as /gfx:{value}, which this list can't show. Change any row to replace it.":
             "/gfx:{value} として保存されていて、このリストでは表示できません。どれかの行を変えると置き換わります。",
         "10-bit":
             "10 ビット",
@@ -1056,11 +1056,11 @@ TEXTS = {
             "se déconnecter",
         "The client offers the ticked codecs in this order; the server picks the first it can send. 4:4:4 keeps coloured text sharp; 10-bit gives smoother gradients.":
             "Le client propose les codecs cochés dans cet ordre ; le serveur prend le premier qu'il peut envoyer. Le 4:4:4 garde le texte en couleur net ; le 10 bits donne des dégradés plus doux.",
-        "Automatic: the client's own order. Change a row to make it your list.":
-            "Automatique : l'ordre du client lui-même. Changez une ligne pour en faire votre liste.",
-        "Off: no graphics pipeline (an earlier setting). Change a row to use the list.":
-            "Désactivé : pas de pipeline graphique (un ancien réglage). Changez une ligne pour utiliser la liste.",
-        "Saved as /gfx:{value}, which this list can't show. Change a row to replace it.":
+        "Automatic: the client's default order. Change any row to make the list your own.":
+            "Automatique : l'ordre par défaut du client. Changez une ligne pour en faire votre propre liste.",
+        "Off: the older picture mode, without these codecs (an earlier setting). Change any row to use the list.":
+            "Désactivé : l'ancien mode d'image, sans ces codecs (un ancien réglage). Changez une ligne pour utiliser la liste.",
+        "Saved as /gfx:{value}, which this list can't show. Change any row to replace it.":
             "Enregistré comme /gfx:{value}, que cette liste ne sait pas montrer. Changez une ligne pour le remplacer.",
         "10-bit":
             "10 bits",

@@ -2092,10 +2092,11 @@ class App(ttk.Frame):
         """The rows for vars["gfx"], and the note that says what it is when it is no list."""
         rows, kind = codec_list.rows_of(self.vars["gfx"].get())
         notes = {
-            "auto": tr("Automatic: the client's own order. Change a row to make it your list."),
-            "off": tr("Off: no graphics pipeline (an earlier setting). Change a row to use the "
-                      "list."),
-            "other": tr("Saved as /gfx:{value}, which this list can't show. Change a row to "
+            "auto": tr("Automatic: the client's default order. Change any row to make the list "
+                       "your own."),
+            "off": tr("Off: the older picture mode, without these codecs (an earlier setting). "
+                      "Change any row to use the list."),
+            "other": tr("Saved as /gfx:{value}, which this list can't show. Change any row to "
                         "replace it.", value=self.vars["gfx"].get()),
         }
         self.codec_note.configure(text=notes.get(kind, ""))
