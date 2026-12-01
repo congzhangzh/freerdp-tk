@@ -345,25 +345,39 @@ def test_about_shows_the_version_and_the_release_notes(make_ui):
     ui.about.destroy()
 
 
-def test_a_choice_box_is_found_by_its_choices(make_ui):
-    """Outside drivers (the kit's demo, hook/drive.py) find a choice list by its
-    values: since 20261107.2 its Combobox shows a display variable of its own, not
-    the form variable, so finding it by the form variable fails. In English the
-    values are the choices themselves, and setting the box sets the form."""
-    from tkinter import ttk
+def test_the_codec_rows_are_found_by_name(make_ui):
+    """Outside drivers (the kit's demo, hook/drive.py) find a codec's row by its widgets'
+    names, codec-<id>-on/-colour/-bits/-up/-down, in any language. The client's own order at
+    first; AV1's arrow up makes AV1 first, its list sent as written."""
     from rdp_kit_client import app
     ui = make_ui()
+    assert ui.vars["gfx"].get() == "(default)"
 
-    def boxes(widget):
+    def named(widget, name):
         for child in widget.winfo_children():
-            if isinstance(child, ttk.Combobox):
-                yield child
-            yield from boxes(child)
+            if child.winfo_name() == name:
+                return child
+            found = named(child, name)
+            if found is not None:
+                return found
+        return None
 
-    found = [b for b in boxes(ui.root) if list(b.cget("values")) == app.GFX_CHOICES]
-    assert len(found) == 1
-    found[0].set("AV2:i444")
-    pump(ui, lambda: ui.vars["gfx"].get() == "AV2:i444")
+    named(ui.root, "codec-av1-up").invoke()
+    pump(ui, lambda: ui.vars["gfx"].get() == "AV1:i444,HEVC:i420,AV2:i444,AVC444,AVC420,RFX,"
+                                              "progressive")
+    named(ui.root, "codec-av2-on").invoke()  # untick AV2: named off, or FreeRDP keeps it on
+    pump(ui, lambda: ui.vars["gfx"].get().endswith(",AV2:off"))
+    assert "/gfx:" + ui.vars["gfx"].get() in app.build_args({**ui._values(), "host": "h"}, "")
+    assert named(ui.root, "codec-av1-up").instate(["disabled"])  # first: no arrow up
+    assert named(ui.root, "codec-av1-bits").instate(["disabled"])  # AV1 10-bit comes later
+
+
+def test_strict_goes_with_a_list_only():
+    from rdp_kit_client import app
+    base = {**app.FIELDS, "host": "h", "gfx_strict": True}
+    assert app.codec_list.STRICT_ARG not in app.build_args(base, "")  # Automatic: nothing named
+    assert app.codec_list.STRICT_ARG in app.build_args({**base, "gfx": "HEVC:i444:10"}, "")
+    assert app.codec_list.STRICT_ARG not in app.build_args({**base, "gfx": "off"}, "")
 
 
 def test_list_and_pick_monitors(make_ui, fake_client, monkeypatch):
@@ -731,6 +745,27 @@ def test_hidpi_reaches_the_client_unless_it_is_too_old(make_ui, fake_client, mon
     assert hidpi == ([] if old else ["/sdl-hidpi:pixels,2:scale:150"])
     said = "has no /sdl-hidpi (FreeRDP 20261123.4 and newer); connecting without the HiDPI"
     assert (said in log_text(ui)) is old
+
+
+@pytest.mark.parametrize("old", [False, True])
+def test_strict_and_hevc_bits_reach_the_client_unless_it_is_too_old(make_ui, fake_client,
+                                                                     monkeypatch, old):
+    """+gfx-codec-strict and HEVC:<chroma>:10 came with FreeRDP 20261201.1; an older client
+    would stop on either, so it connects without them (HEVC at Automatic), and the log says
+    so."""
+    if old:
+        monkeypatch.setenv("FAKE_NO_STRICT", "1")
+    ui = make_ui()
+    v = {"host": "rdp.example.com", "gfx": "HEVC:i444:10,AV1:i444", "gfx_strict": True}
+    assert ui._launch("demo", v, "s3cret!") is True
+    pump(ui, fake_client.exists)
+    stdin = json.loads(fake_client.read_text(encoding="utf-8"))["stdin"].splitlines()
+    gfx = [a for a in stdin if a.startswith(("/gfx", "+gfx"))]
+    assert gfx == (["/gfx:HEVC:i444,AV1:i444"] if old
+                   else ["/gfx:HEVC:i444:10,AV1:i444", "+gfx-codec-strict"])
+    for said in ("has no /gfx-codec-strict (FreeRDP 20261201.1 and newer); connecting without it",
+                 "does not take HEVC's bit depth (FreeRDP 20261201.1 and newer)"):
+        assert (said in log_text(ui)) is old
 
 
 @pytest.mark.parametrize("said, shown, note", [

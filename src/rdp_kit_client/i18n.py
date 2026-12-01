@@ -402,6 +402,37 @@ TEXTS = {
         "a port answers": "端口有响应",
         "the output shows": "输出中出现",
         "seconds have passed": "过了若干秒",
+        # the Display tab's codec list (codec_list.py), words shared with freerdp-web
+        "Planar, ClearCodec and uncompressed: always there, for what the others leave":
+            "Planar、ClearCodec 和未压缩：始终可用，用于其他格式不处理的内容",
+        "Default order":
+            "默认顺序",
+        "If the server sends none of these:":
+            "如果服务器不发这些：",
+        "use what it sends (default)":
+            "用它发的（默认）",
+        "disconnect":
+            "断开连接",
+        "The client offers the ticked codecs in this order; the server picks the first it can send. 4:4:4 keeps coloured text sharp; 10-bit gives smoother gradients.":
+            "客户端按这个顺序提供勾选的编解码器，服务器选第一个它能发的。4:4:4 让彩色文字清晰；10 位让渐变更平滑。",
+        "Automatic: the client's own order. Change a row to make it your list.":
+            "自动：客户端自己的顺序。改动任意一行，它就成为你的列表。",
+        "Off: no graphics pipeline (an earlier setting). Change a row to use the list.":
+            "关闭：不用图形管线（以前的设置）。改动任意一行即可使用列表。",
+        "Saved as /gfx:{value}, which this list can't show. Change a row to replace it.":
+            "保存为 /gfx:{value}，此列表无法显示。改动任意一行即可替换它。",
+        "10-bit":
+            "10 位",
+        "8-bit":
+            "8 位",
+        "10-bit comes later":
+            "10 位以后提供",
+        "Earlier":
+            "提前",
+        "Later":
+            "推后",
+        "offered":
+            "提供",
         "(default)": "（默认）",
         "off": "关闭",
     },
@@ -691,6 +722,37 @@ TEXTS = {
         "a port answers": "ポートが応答する",
         "the output shows": "出力に現れる",
         "seconds have passed": "指定の秒数が経つ",
+        # the Display tab's codec list (codec_list.py), words shared with freerdp-web
+        "Planar, ClearCodec and uncompressed: always there, for what the others leave":
+            "Planar、ClearCodec、非圧縮：常に有効で、ほかのコーデックが扱わない部分に使われます",
+        "Default order":
+            "既定の順番",
+        "If the server sends none of these:":
+            "サーバーがこのどれも送らない場合：",
+        "use what it sends (default)":
+            "送られたものを使う(既定)",
+        "disconnect":
+            "切断する",
+        "The client offers the ticked codecs in this order; the server picks the first it can send. 4:4:4 keeps coloured text sharp; 10-bit gives smoother gradients.":
+            "クライアントは、チェックしたコーデックをこの順番で示し、サーバーは送れる最初のものを選びます。4:4:4 は色付きの文字をくっきりさせ、10 ビットはグラデーションをなめらかにします。",
+        "Automatic: the client's own order. Change a row to make it your list.":
+            "自動: クライアント自身の順番です。どれかの行を変えると、あなたのリストになります。",
+        "Off: no graphics pipeline (an earlier setting). Change a row to use the list.":
+            "オフ: グラフィックパイプラインを使いません(以前の設定)。どれかの行を変えるとリストを使います。",
+        "Saved as /gfx:{value}, which this list can't show. Change a row to replace it.":
+            "/gfx:{value} として保存されていて、このリストでは表示できません。どれかの行を変えると置き換わります。",
+        "10-bit":
+            "10 ビット",
+        "8-bit":
+            "8 ビット",
+        "10-bit comes later":
+            "10 ビットは今後対応",
+        "Earlier":
+            "前へ",
+        "Later":
+            "後ろへ",
+        "offered":
+            "提供",
         "(default)": "（既定）",
         "off": "オフ",
     },
@@ -981,6 +1043,37 @@ TEXTS = {
         "a port answers": "un port réponde",
         "the output shows": "la sortie affiche",
         "seconds have passed": "des secondes passent",
+        # the Display tab's codec list (codec_list.py), words shared with freerdp-web
+        "Planar, ClearCodec and uncompressed: always there, for what the others leave":
+            "Planar, ClearCodec et non compressé : toujours présents, pour ce que les autres laissent",
+        "Default order":
+            "Ordre par défaut",
+        "If the server sends none of these:":
+            "Si le serveur n'envoie aucun de ceux-ci :",
+        "use what it sends (default)":
+            "utiliser ce qu'il envoie (par défaut)",
+        "disconnect":
+            "se déconnecter",
+        "The client offers the ticked codecs in this order; the server picks the first it can send. 4:4:4 keeps coloured text sharp; 10-bit gives smoother gradients.":
+            "Le client propose les codecs cochés dans cet ordre ; le serveur prend le premier qu'il peut envoyer. Le 4:4:4 garde le texte en couleur net ; le 10 bits donne des dégradés plus doux.",
+        "Automatic: the client's own order. Change a row to make it your list.":
+            "Automatique : l'ordre du client lui-même. Changez une ligne pour en faire votre liste.",
+        "Off: no graphics pipeline (an earlier setting). Change a row to use the list.":
+            "Désactivé : pas de pipeline graphique (un ancien réglage). Changez une ligne pour utiliser la liste.",
+        "Saved as /gfx:{value}, which this list can't show. Change a row to replace it.":
+            "Enregistré comme /gfx:{value}, que cette liste ne sait pas montrer. Changez une ligne pour le remplacer.",
+        "10-bit":
+            "10 bits",
+        "8-bit":
+            "8 bits",
+        "10-bit comes later":
+            "10 bits viendra plus tard",
+        "Earlier":
+            "Monter",
+        "Later":
+            "Descendre",
+        "offered":
+            "proposé",
         "(default)": "(par défaut)",
         "off": "désactivé",
     },

@@ -36,10 +36,11 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
+from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, font, messagebox, simpledialog, ttk
 
-from rdp_kit_client import __version__, about, credentials, i18n
+from rdp_kit_client import __version__, about, codec_list, credentials, i18n
 from rdp_kit_client import folders as shared_folders
 from rdp_kit_client import usb as usbdev
 from rdp_kit_client.i18n import tr
@@ -82,8 +83,9 @@ CHANGED = "#c2410c"  # readable on the light and the dark themes
 # without Xft, as in the standalone Pythons that uv and the kit's releases
 # bring, draws with X core fonts, which often lack them and show something
 # else; use_glyphs() swaps in plain ASCII there.
-FANCY_GLYPHS = {"dots": "\u2026", "dot": "\u2022", "arrow": "\u2192"}
-PLAIN_GLYPHS = {"dots": "...", "dot": "*", "arrow": "->"}
+FANCY_GLYPHS = {"dots": "\u2026", "dot": "\u2022", "arrow": "\u2192", "up": "\u2191",
+                "down": "\u2193"}
+PLAIN_GLYPHS = {"dots": "...", "dot": "*", "arrow": "->", "up": "^", "down": "v"}
 GLYPHS = dict(FANCY_GLYPHS)
 
 WAIT_PORT, WAIT_OUTPUT, WAIT_TIME = "a port answers", "the output shows", "seconds have passed"
@@ -116,7 +118,7 @@ MIN_SCALE, MAX_SCALE = 50, 400
 FIELDS = {  # name -> default; everything a saved connection stores
     "client": AUTO, "host": "", "port": "", "user": "", "domain": "", "gateway": "",
     "cert": "tofu", "fullscreen": False, "size": "1600x900", "dynamic": True,
-    "multimon": False, "multimon_mode": SEPARATE, "monitors": "", "gfx": "(default)",
+    "multimon": False, "multimon_mode": SEPARATE, "monitors": "", "gfx": "(default)", "gfx_strict": False,
     "decoding": HARDWARE_FIRST, "gpu": ANY_GPU, "hidpi": FOLLOW_OS, "hidpi_scale": "150",
     "hidpi_monitors": "", "stats": False, "clipboard": True, "sound": True,
     "microphone": False, "camera": False, "home_drive": False, "drive": "", "log_level": "(default)",
@@ -1008,6 +1010,8 @@ def build_args(v: dict, password: str, values: dict | None = None,
         args.append("-gfx")
     elif v["gfx"] != "(default)":
         args.append(f"/gfx:{v['gfx']}")
+        if v.get("gfx_strict"):  # only with a list: Automatic names no codec to insist on
+            args.append(codec_list.STRICT_ARG)
     args += codec_first_args(v)
     args += hidpi_args(v)
     if v["stats"]:  # the SDL3 client's overlay: codec, frames per second, bandwidth, round trip
@@ -1674,6 +1678,32 @@ class Session:
         self.say(f"after: exited with code {proc.wait()}")
 
 
+class Tip:
+    """A short text under a widget while the pointer is on it (Tk has no tooltips): the
+    codec list's arrows and its greyed 8-bit."""
+
+    def __init__(self, widget, text: str):
+        self.widget, self.text, self.window = widget, text, None
+        widget.bind("<Enter>", self.show, add="+")
+        widget.bind("<Leave>", self.hide, add="+")
+
+    def show(self, _event=None):
+        if self.window is not None:
+            return
+        x = self.widget.winfo_rootx()
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 2
+        self.window = tk.Toplevel(self.widget)
+        self.window.wm_overrideredirect(True)
+        self.window.wm_geometry(f"+{x}+{y}")
+        ttk.Label(self.window, text=self.text, relief="solid", borderwidth=1,
+                  padding=(4, 2)).pack()
+
+    def hide(self, _event=None):
+        if self.window is not None:
+            self.window.destroy()
+            self.window = None
+
+
 class App(ttk.Frame):
     def __init__(self, root: tk.Tk):
         super().__init__(root, padding=8)
@@ -2004,9 +2034,7 @@ class App(ttk.Frame):
         for key in ("hidpi", "hidpi_monitors"):
             self.vars[key].trace_add("write", lambda *_: self._hidpi_state())
         self._hidpi_state()
-        self._row(f, 9, tr("Graphics codec"), self._choices(f, "gfx", GFX_CHOICES,
-                                                            state="readonly"),
-                  "gfx")
+        self._codec_section(f, 9)
         self._row(f, 10, tr("Video decoding"), self._choices(f, "decoding", list(DECODINGS),
                                                              state="readonly"),
                   "decoding")
@@ -2023,6 +2051,117 @@ class App(ttk.Frame):
             ttk.Label(f, text=tr("Show or hide them in a session: {keys}", keys=keys),
                       foreground="gray").grid(row=14, column=1, sticky="w")
         return f
+
+    def _codec_section(self, f, row: int):
+        """Graphics codec: freerdp-web's list (codec_list.py). A row per video codec, ticked or
+        not, its Colour and HEVC's Bit depth, moved with its arrows; the client offers the ticked
+        ones in this order. Saved as the /gfx value it always was, so an older connection opens
+        as its rows; "Default order" goes back to the client's own choice. Each row's widgets
+        are named codec-<id>-on, -colour, -bits, -up, -down (codec_list.VIDEO's ids), for
+        outside drivers such as the kit's client demo."""
+        box = ttk.Frame(f)
+        self._row(f, row, tr("Graphics codec"), box, "gfx", "gfx_strict")
+        self.marks[-1][0].grid_configure(sticky="nw", pady=(4, 2))  # beside the first row
+        self.codec_rows = ttk.Frame(box)
+        self.codec_rows.pack(fill="x")
+        ttk.Label(box, text=tr("Planar, ClearCodec and uncompressed: always there, for what the "
+                               "others leave"),
+                  foreground="gray", wraplength=460, justify="left").pack(anchor="w")
+        tools = ttk.Frame(box)
+        tools.pack(fill="x", pady=(2, 0))
+        ttk.Button(tools, text=tr("Default order"),
+                   command=lambda: self.vars["gfx"].set(codec_list.DEFAULT_SETTING)).pack(
+            side="left")
+        self.codec_note = ttk.Label(tools, text="", foreground="gray", wraplength=360,
+                                    justify="left")
+        self.codec_note.pack(side="left", padx=(8, 0))
+        strict = ttk.Frame(box)
+        strict.pack(anchor="w", pady=(4, 0))
+        ttk.Label(strict, text=tr("If the server sends none of these:")).pack(side="left")
+        for value, text in ((False, tr("use what it sends (default)")), (True, tr("disconnect"))):
+            ttk.Radiobutton(strict, text=text, value=value,
+                            variable=self.vars["gfx_strict"]).pack(side="left", padx=(6, 0))
+        ttk.Label(box, text=tr("The client offers the ticked codecs in this order; the server "
+                               "picks the first it can send. 4:4:4 keeps coloured text sharp; "
+                               "10-bit gives smoother gradients."),
+                  foreground="gray", wraplength=460, justify="left").pack(anchor="w")
+        self.vars["gfx"].trace_add("write", lambda *_: self._codecs_show())
+        self._codecs_show()
+
+    def _codecs_show(self):
+        """The rows for vars["gfx"], and the note that says what it is when it is no list."""
+        rows, kind = codec_list.rows_of(self.vars["gfx"].get())
+        notes = {
+            "auto": tr("Automatic: the client's own order. Change a row to make it your list."),
+            "off": tr("Off: no graphics pipeline (an earlier setting). Change a row to use the "
+                      "list."),
+            "other": tr("Saved as /gfx:{value}, which this list can't show. Change a row to "
+                        "replace it.", value=self.vars["gfx"].get()),
+        }
+        self.codec_note.configure(text=notes.get(kind, ""))
+        for child in self.codec_rows.winfo_children():
+            child.destroy()
+        colours = {True: "4:4:4", False: "4:2:0"}
+        bits = {"auto": tr("Automatic"), "10": tr("10-bit"), "8": tr("8-bit")}
+        for i, r in enumerate(rows):
+            rank, chroma, depth = codec_list.VIDEO[r.id]
+            on = tk.BooleanVar(value=r.on)
+            ttk.Checkbutton(self.codec_rows, text=codec_list.NAMES[r.id], variable=on,
+                            name=f"codec-{r.id}-on",
+                            command=lambda i=i, on=on: self._codecs_set(i, on=on.get())).grid(
+                row=i, column=0, sticky="w")
+            if chroma:
+                box = ttk.Combobox(self.codec_rows, values=list(colours.values()), width=6,
+                                   name=f"codec-{r.id}-colour",
+                                   state="readonly" if r.on else "disabled")
+                box.set(colours[r.i444])
+                box.bind("<<ComboboxSelected>>", lambda e, i=i, box=box:
+                         self._codecs_set(i, i444=box.get() == colours[True]))
+                box.grid(row=i, column=1, padx=(4, 0), pady=1)
+            if depth is True:
+                box = ttk.Combobox(self.codec_rows, values=list(bits.values()), width=10,
+                                   name=f"codec-{r.id}-bits",
+                                   state="readonly" if r.on else "disabled")
+                box.set(bits[r.bits])
+                box.bind("<<ComboboxSelected>>", lambda e, i=i, box=box: self._codecs_set(
+                    i, bits=next(k for k, t in bits.items() if t == box.get())))
+                box.grid(row=i, column=2, padx=(4, 0), pady=1)
+            elif depth == "later":  # 8-bit, greyed, until the client decodes their 10-bit form
+                box = ttk.Combobox(self.codec_rows, values=[bits["8"]], width=10,
+                                   name=f"codec-{r.id}-bits", state="disabled")
+                box.set(bits["8"])
+                box.grid(row=i, column=2, padx=(4, 0), pady=1)
+                Tip(box, tr("10-bit comes later"))
+            up = ttk.Button(self.codec_rows, text=GLYPHS["up"], width=2, name=f"codec-{r.id}-up",
+                            command=lambda i=i: self._codecs_move(i, -1))
+            up.grid(row=i, column=3, padx=(6, 0))
+            down = ttk.Button(self.codec_rows, text=GLYPHS["down"], width=2,
+                              name=f"codec-{r.id}-down",
+                              command=lambda i=i: self._codecs_move(i, 1))
+            down.grid(row=i, column=4)
+            if i == 0:
+                up.state(["disabled"])
+            if i == len(rows) - 1:
+                down.state(["disabled"])
+            Tip(up, tr("Earlier"))
+            Tip(down, tr("Later"))
+            ttk.Label(self.codec_rows, text=tr("offered") if r.on else tr("off"),
+                      foreground="gray").grid(row=i, column=5, sticky="w", padx=(8, 0))
+
+    def _codecs_list(self) -> list[codec_list.Row]:
+        return codec_list.rows_of(self.vars["gfx"].get())[0]
+
+    def _codecs_set(self, i: int, **change):
+        rows = self._codecs_list()
+        rows[i] = replace(rows[i], **change)
+        self.vars["gfx"].set(codec_list.gfx_value(rows))
+
+    def _codecs_move(self, i: int, step: int):
+        rows = self._codecs_list()
+        j = i + step
+        if 0 <= j < len(rows):
+            rows[i], rows[j] = rows[j], rows[i]
+            self.vars["gfx"].set(codec_list.gfx_value(rows))
 
     def _hidpi_state(self):
         """The scale is only Scale's; the note says which monitors have a setting of
@@ -2631,6 +2770,17 @@ class App(ttk.Frame):
             self._log(f"{name}: {client} has no {SDL_HIDPI} (FreeRDP 20261123.4 and newer); "
                       "connecting without the HiDPI settings")
             v = {**v, "hidpi": FOLLOW_OS, "hidpi_monitors": ""}
+        if (v["gfx"] not in (codec_list.DEFAULT_SETTING, codec_list.OFF_SETTING)
+                and not self._knows(client, codec_list.STRICT_HELP)):
+            # FreeRDP 20261201.1 and newer take both; an older client stops on either
+            if v["gfx_strict"]:
+                self._log(f"{name}: {client} has no {codec_list.STRICT_HELP} (FreeRDP "
+                          "20261201.1 and newer); connecting without it")
+                v = {**v, "gfx_strict": False}
+            if codec_list.without_bits(v["gfx"]) != v["gfx"]:
+                self._log(f"{name}: {client} does not take HEVC's bit depth (FreeRDP "
+                          "20261201.1 and newer); connecting with HEVC at Automatic")
+                v = {**v, "gfx": codec_list.without_bits(v["gfx"])}
         if asked["no_monitor"]:
             messagebox.showerror(NAME, tr("{name}: this desktop has no monitor right now (its "
                                          "screen is 0x0), so the client has nowhere to show "
