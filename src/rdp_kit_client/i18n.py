@@ -17,6 +17,7 @@ still works.
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 from rdp_kit_client import names
 
@@ -107,6 +108,51 @@ NOTICE = "freerdp-tk is now rdp-kit-client. This command still works; next time,
 REFUSED_LOGIN = ("The server refused the login. Check the user name and password, and that "
                  "this account may use Remote Desktop on that computer. On a Mac, use the "
                  "short name of the account whose screen is shared.")
+
+# On Linux, a Tk without Xft (uv's python-build-standalone) draws with X core fonts, which have no
+# Chinese or Japanese: picked there, the window can't show them. The line says how to start the
+# client with the system's Python, whose Tk has Xft (the PO, drafts/client-cjk-tk-hint.v1.md):
+# shown in English in the window, printed in the chosen language and in English in the terminal.
+CJK_TK_HINT = ("This window's Tk can't draw Chinese or Japanese (it has no Xft). Start the client "
+               "with your system's Python instead: uvx --python /usr/bin/python3 rdp-kit-client "
+               "(it needs the package python3-tk: sudo apt install python3-tk; on Fedora, "
+               "python3-tkinter).")
+CJK_TK_HINT_FOR = ("This window's Tk can't draw Chinese or Japanese (it has no Xft). Start the "
+                   "client with your system's Python instead: uvx --python /usr/bin/python3 "
+                   "rdp-kit-client (it needs the package {package}: {command}).")
+# /etc/os-release ID or ID_LIKE -> the system Python's Tk package, and how to install it
+TK_PACKAGES = {
+    "debian": ("python3-tk", "sudo apt install python3-tk"),
+    "ubuntu": ("python3-tk", "sudo apt install python3-tk"),
+    "fedora": ("python3-tkinter", "sudo dnf install python3-tkinter"),
+    "rhel": ("python3-tkinter", "sudo dnf install python3-tkinter"),
+    "arch": ("tk", "sudo pacman -S tk"),
+}
+
+
+def tk_package(os_release: str = "/etc/os-release") -> tuple[str, str] | None:
+    """The Tk package of this distribution's Python and its install command, from os-release's ID,
+    then ID_LIKE; None when the file or the distribution is not known."""
+    try:
+        text = Path(os_release).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    fields = {}
+    for line in text.splitlines():
+        key, _, value = line.partition("=")
+        fields[key.strip()] = value.strip().strip('"').strip("'")
+    for name in (fields.get("ID", ""), *fields.get("ID_LIKE", "").split()):
+        if name in TK_PACKAGES:
+            return TK_PACKAGES[name]
+    return None
+
+
+def cjk_tk_hint(code: str, package: tuple[str, str] | None) -> str:
+    """The hint in language code, naming the package when the distribution is known."""
+    if package is None:
+        return tr_in(code, CJK_TK_HINT)
+    return tr_in(code, CJK_TK_HINT_FOR, package=package[0], command=package[1])
+
 
 TEXTS = {
     "zh": {
@@ -433,6 +479,11 @@ TEXTS = {
             "推后",
         "offered":
             "提供",
+        # the hint for a Tk without Xft (CJK_TK_HINT), the PO's words
+        "This window's Tk can't draw Chinese or Japanese (it has no Xft). Start the client with your system's Python instead: uvx --python /usr/bin/python3 rdp-kit-client (it needs the package python3-tk: sudo apt install python3-tk; on Fedora, python3-tkinter).":
+            "这个窗口的 Tk 画不出中文和日文（它没有 Xft）。请改用系统自带的 Python 启动客户端：uvx --python /usr/bin/python3 rdp-kit-client（需要软件包 python3-tk：sudo apt install python3-tk；Fedora 上是 python3-tkinter）。",
+        "This window's Tk can't draw Chinese or Japanese (it has no Xft). Start the client with your system's Python instead: uvx --python /usr/bin/python3 rdp-kit-client (it needs the package {package}: {command}).":
+            "这个窗口的 Tk 画不出中文和日文（它没有 Xft）。请改用系统自带的 Python 启动客户端：uvx --python /usr/bin/python3 rdp-kit-client（需要软件包 {package}：{command}）。",
         "(default)": "（默认）",
         "off": "关闭",
     },
@@ -753,6 +804,11 @@ TEXTS = {
             "後ろへ",
         "offered":
             "提供",
+        # the hint for a Tk without Xft (CJK_TK_HINT), the PO's words
+        "This window's Tk can't draw Chinese or Japanese (it has no Xft). Start the client with your system's Python instead: uvx --python /usr/bin/python3 rdp-kit-client (it needs the package python3-tk: sudo apt install python3-tk; on Fedora, python3-tkinter).":
+            "このウィンドウの Tk は中国語や日本語を描けません（Xft がありません）。代わりにシステムの Python でクライアントを起動してください：uvx --python /usr/bin/python3 rdp-kit-client（パッケージ python3-tk が必要です：sudo apt install python3-tk。Fedora では python3-tkinter）。",
+        "This window's Tk can't draw Chinese or Japanese (it has no Xft). Start the client with your system's Python instead: uvx --python /usr/bin/python3 rdp-kit-client (it needs the package {package}: {command}).":
+            "このウィンドウの Tk は中国語や日本語を描けません（Xft がありません）。代わりにシステムの Python でクライアントを起動してください：uvx --python /usr/bin/python3 rdp-kit-client（パッケージ {package} が必要です：{command}）。",
         "(default)": "（既定）",
         "off": "オフ",
     },
@@ -1074,6 +1130,11 @@ TEXTS = {
             "Descendre",
         "offered":
             "proposé",
+        # the hint for a Tk without Xft (CJK_TK_HINT), the PO's words
+        "This window's Tk can't draw Chinese or Japanese (it has no Xft). Start the client with your system's Python instead: uvx --python /usr/bin/python3 rdp-kit-client (it needs the package python3-tk: sudo apt install python3-tk; on Fedora, python3-tkinter).":
+            "Le Tk de cette fenêtre ne sait pas dessiner le chinois ni le japonais (il n'a pas Xft). Lancez plutôt le client avec le Python du système : uvx --python /usr/bin/python3 rdp-kit-client (il faut le paquet python3-tk : sudo apt install python3-tk ; sous Fedora, python3-tkinter).",
+        "This window's Tk can't draw Chinese or Japanese (it has no Xft). Start the client with your system's Python instead: uvx --python /usr/bin/python3 rdp-kit-client (it needs the package {package}: {command}).":
+            "Le Tk de cette fenêtre ne sait pas dessiner le chinois ni le japonais (il n'a pas Xft). Lancez plutôt le client avec le Python du système : uvx --python /usr/bin/python3 rdp-kit-client (il faut le paquet {package} : {command}).",
         "(default)": "(par défaut)",
         "off": "désactivé",
     },
