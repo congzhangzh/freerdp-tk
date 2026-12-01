@@ -7,6 +7,17 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 
 ## 20261201.4
 
+- **New: the codec list** (*Display → Graphics codec*), in place of the dropdown, as in FreeRDP
+  Web: a row per codec (HEVC, AV1, AV2, H.264, RemoteFX) with a tick, its *Colour* (4:4:4 or
+  4:2:0), for HEVC a *Bit depth* (Automatic, 10-bit, 8-bit), and arrows to move it. The client
+  offers the ticked codecs in this order; our servers take the first one they can send (other
+  servers may choose for themselves), so a codec below another is its fallback. *Default order*
+  goes back to the client's own choice. Under the list, *If the server sends none of these*: use
+  what it sends (the default), or disconnect. A choice saved by an earlier version opens as its
+  rows (one saved as Off opens as Off and says so).
+- Linux: if you pick 中文 or 日本語 and this window can't draw them (a Python whose Tk has no
+  Xft, as the one uv installs), the client says how to start it with your system's Python
+  instead, and which package that needs.
 - Under the hood: the bundled client is FreeRDP 20261201.3 (rdp-release-kit 20261201.4).
 
 ## 20261201.3
