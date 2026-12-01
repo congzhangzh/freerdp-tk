@@ -16,6 +16,7 @@ SOURCE = Path(app.__file__)
 def keys_in_source() -> set[str]:
     """The English texts the window passes to tr() and tr_in(), plus the list choices."""
     keys = {app.PLACEHOLDERS, *app.SHOWN_CHOICES, i18n.NOTICE, i18n.REFUSED_LOGIN,  # tr(i18n.X)
+            i18n.CJK_TK_HINT, i18n.CJK_TK_HINT_FOR,  # tr_in(code, i18n.X)
             *app.usbdev.KINDS}  # tr(d["kind"]) in the USB list
     for node in ast.walk(ast.parse(SOURCE.read_text(encoding="utf-8"))):
         if not isinstance(node, ast.Call):
@@ -142,3 +143,61 @@ def test_the_language_button(make_ui, home, monkeypatch):
     assert ui.connect_button.cget("text") == "Connect"  # from the next start
     menu.invoke(labels.index("English"))  # the language it shows now: nothing to say
     assert json.loads(settings.read_text(encoding="utf-8")) == {"language": "en"} and len(told) == 1
+
+
+@pytest.mark.parametrize("text, package", [
+    ('ID=debian\nVERSION_ID="13"\n', ("python3-tk", "sudo apt install python3-tk")),
+    ('ID=ubuntu\nID_LIKE=debian\n', ("python3-tk", "sudo apt install python3-tk")),
+    ('ID=linuxmint\nID_LIKE="ubuntu debian"\n', ("python3-tk", "sudo apt install python3-tk")),
+    ('ID="fedora"\n', ("python3-tkinter", "sudo dnf install python3-tkinter")),
+    ('ID="almalinux"\nID_LIKE="rhel centos fedora"\n',
+     ("python3-tkinter", "sudo dnf install python3-tkinter")),
+    ("ID=arch\n", ("tk", "sudo pacman -S tk")),
+    ("ID=gentoo\n", None),
+])
+def test_tk_package_from_os_release(tmp_path, text, package):
+    release = tmp_path / "os-release"
+    release.write_text(text, encoding="utf-8")
+    assert i18n.tk_package(str(release)) == package
+
+
+def test_tk_package_without_os_release(tmp_path):
+    assert i18n.tk_package(str(tmp_path / "none")) is None
+
+
+def test_the_cjk_tk_hint():
+    """The PO's line as written where the distribution is unknown; else the package named."""
+    assert i18n.cjk_tk_hint("en", None) == i18n.CJK_TK_HINT
+    assert "uvx --python /usr/bin/python3 rdp-kit-client" in i18n.CJK_TK_HINT
+    fedora = i18n.cjk_tk_hint("en", ("python3-tkinter", "sudo dnf install python3-tkinter"))
+    assert fedora.endswith("(it needs the package python3-tkinter: "
+                           "sudo dnf install python3-tkinter).")
+    zh = i18n.cjk_tk_hint("zh", ("python3-tk", "sudo apt install python3-tk"))
+    assert zh.startswith("这个窗口的 Tk 画不出中文和日文") and "sudo apt install python3-tk" in zh
+    assert "`" not in i18n.CJK_TK_HINT + zh  # plain text, not the draft's backticks
+
+
+@pytest.mark.parametrize("core_fonts", [True, False])
+def test_picking_chinese_on_a_tk_without_xft_says_how(make_ui, home, monkeypatch, capsys,
+                                                      core_fonts):
+    """A Tk drawing with X core fonts can't show Chinese: the window says, in English, how to
+    start with the system's Python; the terminal says it in Chinese, then English. A Tk with
+    Xft says only that the language comes at the next start."""
+    told = []
+    monkeypatch.setattr(app.messagebox, "showinfo", lambda title, text: told.append(text))
+    monkeypatch.setattr(i18n, "tk_package", lambda *a: ("python3-tk", "sudo apt install python3-tk"))
+    ui = make_ui()
+    ui.core_fonts = core_fonts
+    capsys.readouterr()
+    menu = ui.language_menu
+    labels = [menu.entrycget(i, "label") for i in range(menu.index("end") + 1)]
+    menu.invoke(labels.index(i18n.LANGUAGES["zh"]))
+    english = i18n.cjk_tk_hint("en", ("python3-tk", "sudo apt install python3-tk"))
+    err = capsys.readouterr().err.splitlines()
+    if core_fonts:
+        assert told == [english]
+        assert err[-2:] == [i18n.cjk_tk_hint("zh", ("python3-tk", "sudo apt install python3-tk")),
+                            english]
+    else:
+        assert told == ["RDP Kit Client 下次启动时会显示这种语言。"]
+        assert english not in err

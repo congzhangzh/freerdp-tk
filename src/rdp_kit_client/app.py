@@ -1764,6 +1764,8 @@ class App(ttk.Frame):
             self._log(note)
         if language_note:
             self._log(language_note)
+        if i18n.language in i18n.NEEDS_CJK and core_fonts:  # chosen by hand, can't be drawn
+            self._cjk_tk_hint(i18n.language)
         if take_notice():  # started as freerdp-tk: say the new name, once per user
             self._log(tr(i18n.NOTICE))
             print(i18n.NOTICE, file=sys.stderr)
@@ -1945,9 +1947,23 @@ class App(ttk.Frame):
         self.settings["language"] = choice
         self._write_settings()
         coming = choice if choice in i18n.LANGUAGES else i18n.system_language() or "en"
-        if coming != i18n.language:  # said in the language that is coming
+        if coming in i18n.NEEDS_CJK and self.core_fonts:
+            # this Tk can't draw it: say how to get one that can, in English, which it draws
+            messagebox.showinfo(NAME, self._cjk_tk_hint(coming))
+        elif coming != i18n.language:  # said in the language that is coming
             messagebox.showinfo(NAME, i18n.tr_in(
                 coming, "RDP Kit Client shows this language the next time it starts."))
+
+    def _cjk_tk_hint(self, code: str) -> str:
+        """Chinese or Japanese on a Tk without Xft: the line that says how to start the client with
+        the system's Python, in the log (English) and the terminal (code's language, then
+        English, as the terminal draws both). Returns the English line for the window."""
+        package = i18n.tk_package()
+        english = i18n.cjk_tk_hint("en", package)
+        print(i18n.cjk_tk_hint(code, package), file=sys.stderr)
+        print(english, file=sys.stderr)
+        self._log(english)
+        return english
 
     def _load_settings(self) -> dict:
         """The window's own settings (the language), apart from the saved connections."""
