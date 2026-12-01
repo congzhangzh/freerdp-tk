@@ -68,9 +68,12 @@ HOTKEY_PREFS = '{ "SDL_KeyModMask": ["KMOD_RALT", "KMOD_RSHIFT"] }\n'
 # Each entry goes to the client as /gfx:<entry>. AV1, AV2, HEVC: only clients built with them.
 # "HEVC:i420,AV1" (the PO, 2026-11-28): H.265 first, AV1 behind it where the server has no
 # H.265 (only the Mac host sends it). A /gfx: list is an order of preference since FreeRDP
-# 20261128.6; an older client offers both and the server chooses.
+# 20261128.6; an older client offers both and the server chooses. "HEVC:i444,AV1" (the RM,
+# 2026-11-30): H.265 4:4:4, every pixel its own colour, 10-bit where the client decodes it; a
+# client without a 4:4:4 H.265 decoder (the Mac's VideoToolbox) or a server without 4:4:4
+# H.265 leaves AV1.
 GFX_CHOICES = ["(default)", "off", "AVC444", "AVC420", "RFX", "progressive", "HEVC:i420,AV1",
-               "AV1:i444", "AV1:i420", "AV2:i444", "AV2:i420"]
+               "HEVC:i444,AV1", "AV1:i444", "AV1:i420", "AV2:i444", "AV2:i420"]
 CERT_CHOICES = ["tofu", "ignore", "deny"]
 LOG_LEVELS = ["(default)", "OFF", "FATAL", "ERROR", "WARN", "INFO", "DEBUG", "TRACE"]
 HIDDEN = "********"

@@ -217,12 +217,20 @@ def test_av2_is_offered_and_passed_as_is(gfx):
     assert f"/gfx:{gfx}" in build_args({"host": "h", "gfx": gfx}, "")
 
 
-def test_hevc_then_av1_is_offered_and_passed_as_is():
-    """The PO's H.265 entry (2026-11-28): one /gfx: with HEVC first, AV1 behind it, as written."""
-    assert "HEVC:i420,AV1" in app.GFX_CHOICES
-    args = build_args({"host": "h", "gfx": "HEVC:i420,AV1"}, "")
-    assert "/gfx:HEVC:i420,AV1" in args
+@pytest.mark.parametrize("gfx", ["HEVC:i420,AV1", "HEVC:i444,AV1"])
+def test_hevc_then_av1_is_offered_and_passed_as_is(gfx):
+    """The H.265 entries, 4:2:0 (the PO, 2026-11-28) and 4:4:4 (the RM, 2026-11-30): one /gfx:
+    with HEVC first, AV1 behind it, as written."""
+    assert gfx in app.GFX_CHOICES
+    args = build_args({"host": "h", "gfx": gfx}, "")
+    assert f"/gfx:{gfx}" in args
     assert not any(a.startswith(("/gfx-codec-order", "-gfx")) for a in args)
+
+
+def test_hevc_444_sits_beside_hevc_420():
+    """The 4:4:4 entry comes right after the 4:2:0 one, so the two H.265 choices read together."""
+    i = app.GFX_CHOICES.index("HEVC:i420,AV1")
+    assert app.GFX_CHOICES[i + 1] == "HEVC:i444,AV1"
 
 
 def test_live_stats_pass_sdl_info():
