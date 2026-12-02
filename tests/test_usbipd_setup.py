@@ -194,3 +194,22 @@ def test_after_the_session_the_device_is_back(monkeypatch):
     app.Session._usbip_back(me)
     assert said == ["FT232R USB UART is back on this PC.",
                     "USB: FT232R USB UART (0403:6001): usbipd-win says attached"]
+
+
+def test_a_step_that_raises_is_said_and_frees_the_next(windows_ui):
+    """A step whose code raises (ctypes, say) is logged with the command to run, and the
+    next tick can offer again: never left busy."""
+    fake = FakeUsbipd(installed=True)
+
+    def broken(busid):
+        raise OSError("ShellExecuteEx is gone")
+
+    fake.usbipd_bind = broken
+    w = windows_ui(fake, [True, True, True])
+    tick(w.ui)
+    settle(w)
+    assert "failed: ShellExecuteEx is gone" in log_text(w.ui)
+    assert w.told[-1].endswith("usbipd bind --busid 2-3")
+    tick(w.ui)
+    settle(w)
+    assert [a[1] for a in w.asked].count("Share") == 2
