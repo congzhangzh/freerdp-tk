@@ -30,3 +30,18 @@ def test_every_row_reachable(make_ui):
         assert last.winfo_rooty() + last.winfo_height() <= bottom, (
             f"{title}: its last row ends at {last.winfo_rooty() + last.winfo_height()}, "
             f"the page at {bottom}")
+
+
+def test_the_window_fits_the_screen(make_ui):
+    """At its own size the window fits the screen it opens on, so the Running list's first row
+    can be clicked (the client demo of next90: 20261201.4's window asked for 1131 pixels on a
+    900-pixel runner screen, the list lay behind the taskbar, Disconnect ended nothing)."""
+    from rdp_kit_client import app
+    ui = make_ui()
+    root = ui.winfo_toplevel()
+    root.update()
+    room = root.winfo_screenheight() - app.SCREEN_MARGIN
+    assert root.winfo_reqheight() <= room or getattr(ui, "_page_cap", 0) == app.PAGE_MIN, (
+        f"the window asks for {root.winfo_reqheight()} pixels, the screen leaves {room}")
+    row = ui.running_list.winfo_rooty() + 20
+    assert row <= root.winfo_screenheight() - 48, f"the Running list starts at {row}"

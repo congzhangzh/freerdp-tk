@@ -1704,6 +1704,12 @@ class Tip:
             self.window = None
 
 
+# the screen height a window at its own size leaves to the title bar and the taskbar (Windows),
+# the menu bar and the dock (macOS) or the panels (Linux), and the least a tab page asks for
+SCREEN_MARGIN = 120
+PAGE_MIN = 240
+
+
 class App(ttk.Frame):
     def __init__(self, root: tk.Tk):
         super().__init__(root, padding=8)
@@ -1814,6 +1820,7 @@ class App(ttk.Frame):
             frame = tab(self.tabs)
             self.tabs.add(frame.tab_page, text=title)
             self.tab_titles[frame] = title
+        self.after_idle(self._fit_to_screen)
         # the GPU list asks the client ahead, in the background, once Display shows
         self.tabs.bind("<<NotebookTabChanged>>", lambda _: self.tabs.select() == str(
             self.gpu_box.master.tab_page) and self._fill_gpus(background=True), add="+")
@@ -1884,7 +1891,8 @@ class App(ttk.Frame):
         the form is taller than the window: the Display tab with the codec list needs about
         790 pixels, more than a window on a 13-inch Mac shows (20261201.4 cut its bottom half
         off). The page asks for the form's height up to 60 % of the screen, the window can be
-        made taller, and the scroll bar shows only while some rows are out of sight."""
+        made taller, and the scroll bar shows only while some rows are out of sight. Once the
+        window is built, _fit_to_screen lowers that height when the window would not fit."""
         page = ttk.Frame(parent)
         page.rowconfigure(0, weight=1)
         page.columnconfigure(0, weight=1)
@@ -1902,9 +1910,9 @@ class App(ttk.Frame):
 
         def fit(_=None):
             need = frame.winfo_reqheight()
+            cap = getattr(self, "_page_cap", None) or int(page.winfo_screenheight() * 0.6)
             canvas.configure(scrollregion=(0, 0, frame.winfo_reqwidth(), need),
-                             width=frame.winfo_reqwidth(),
-                             height=min(need, int(page.winfo_screenheight() * 0.6)))
+                             width=frame.winfo_reqwidth(), height=min(need, cap))
             if scrolls():
                 bar.grid(row=0, column=1, sticky="ns")
             else:
@@ -1933,10 +1941,32 @@ class App(ttk.Frame):
 
         frame.bind("<Configure>", fit)
         canvas.bind("<Configure>", resized)
+        if not hasattr(self, "_page_fits"):
+            self._page_fits = []
+        self._page_fits.append((frame, fit))
         page.bind("<Enter>", lambda _: hover(True))
         page.bind("<Leave>", lambda _: hover(False))
         frame.tab_page = page
         return frame
+
+    def _fit_to_screen(self):
+        """The window at its own size must fit the screen, with room for the title bar and the
+        taskbar, dock or menu bar (SCREEN_MARGIN): else its bottom, the Running list among it,
+        was off the screen (20261201.4 asked for 1131 pixels on a 900-pixel screen, and the
+        client demo's Disconnect found no session to pick). The tab pages ask for less then,
+        down to PAGE_MIN, and scroll."""
+        if not self.winfo_exists():
+            return
+        root = self.winfo_toplevel()
+        root.update_idletasks()
+        excess = root.winfo_reqheight() - (root.winfo_screenheight() - SCREEN_MARGIN)
+        if excess <= 0:
+            return
+        tallest = max(min(frame.winfo_reqheight(), int(root.winfo_screenheight() * 0.6))
+                      for frame, _ in self._page_fits)
+        self._page_cap = max(PAGE_MIN, tallest - excess)
+        for _, fit in self._page_fits:
+            fit()
 
     def _row(self, frame, row, label, widget, *keys):
         text = ttk.Label(frame, text=label)
