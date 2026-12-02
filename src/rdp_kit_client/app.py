@@ -1832,7 +1832,7 @@ class App(ttk.Frame):
             self.udp_box.master.tab_page) and self._udp_state(background=True), add="+")
         # and, once the window is built, on every platform: the client's build (/buildconfig,
         # on another thread); the preview's camera and /usb, the UDP box and the USB list follow
-        # its answer (Windows has no USB section, whose refresh asks it on Linux and macOS)
+        # its answer (the USB section's refresh asks it too)
         self.after_idle(lambda: self.winfo_exists() and self._udp_state(background=True))
         row = ttk.Frame(form)
         row.pack(fill="x", pady=(4, 0))
@@ -2441,11 +2441,8 @@ class App(ttk.Frame):
     def _usb_section(self, f, row: int):
         """USB devices (preview): one tick per device this computer could lend the remote
         computer, nothing ticked by default, saved per connection as vid:pid. Keyboards, mice,
-        hubs and the startup disk are never listed (usb.py). Not on Windows: its client has
-        no USB yet."""
+        hubs and the startup disk are never listed (usb.py)."""
         self.usb_rows = None
-        if sys.platform == "win32":
-            return
         head = ttk.Frame(f)
         head.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         title = ttk.Label(head, text=tr("USB devices (preview)"))

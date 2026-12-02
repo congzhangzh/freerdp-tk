@@ -1005,10 +1005,10 @@ def test_the_camera_is_saved_per_connection(make_ui, fake_client):
 
 def test_the_build_is_asked_without_a_usb_section(make_ui, fake_client, monkeypatch):
     """The client's /buildconfig is asked once the window is built on every platform, not only
-    by the USB list's refresh (Windows has no USB section): with nothing else asking, the
+    by the USB list's refresh: with nothing else asking, the
     preview still shows the camera once the build is known to have it."""
     from rdp_kit_client import app
-    monkeypatch.setattr(app.App, "_usb_refresh", lambda self: None)  # as on Windows
+    monkeypatch.setattr(app.App, "_usb_refresh", lambda self: None)  # no list asking
     ui = make_ui()
     ui.vars["host"].set("rdp.example.com")
     ui.vars["camera"].set(True)
@@ -1058,7 +1058,6 @@ def usb_boxes(ui) -> dict:
             and w.master is ui.usb_rows}
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the Windows client has no USB yet")
 @pytest.mark.parametrize("built", [True, False])
 def test_the_usb_list(make_ui, fake_client, monkeypatch, built):
     """USB devices (preview): one tick per device, nothing ticked by default, saved as
@@ -1100,6 +1099,22 @@ def test_the_usb_list(make_ui, fake_client, monkeypatch, built):
         (not built)
 
 
+def test_windows_shows_the_usb_list(make_ui, fake_client, monkeypatch):
+    """Windows has the USB section too (an early return hid it from 20261130.1 to .6, while
+    its release notes promised the list): the devices, and the line to plug them in first."""
+    from rdp_kit_client import app
+    monkeypatch.setattr(app.usbdev, "list_devices", lambda: [dict(d) for d in USB_DEVICES])
+    ui = make_ui()
+    with monkeypatch.context() as m:  # the section built again as on Windows (sys.platform
+        m.setattr(app.sys, "platform", "win32")  # only while it is built: shutil reads it too)
+        ui._usb_section(ui.usb_rows.master, 7)
+    ui._usb_refresh()
+    assert sorted(usb_boxes(ui)) == ["SanDisk Ultra Fit [storage] (0781:5583)",
+                                     "Unknown device [other] (0403:6001)"]
+    texts = [w.cget("text") for w in widgets(ui) if w.winfo_class() == "TLabel"]
+    assert "On Windows, plug a device in before you connect." in texts
+
+
 def client_answered(ui) -> bool:
     """The chosen client's /buildconfig was asked and answered (or gave no answer)."""
     client = ui._resolve_client(ui.vars["client"].get())
@@ -1107,7 +1122,6 @@ def client_answered(ui) -> bool:
         client in ui.buildconfigs or ui._has_usb(client) is None)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the Windows client has no USB yet")
 def test_a_client_whose_build_is_unknown_gets_no_usb_in_the_preview(make_ui, fake_client,
                                                                      monkeypatch):
     """No answer to /buildconfig: the list stays usable, but neither the preview nor Connect
