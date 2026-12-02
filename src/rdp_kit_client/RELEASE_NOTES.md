@@ -9,6 +9,11 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 
 - Fixed: on Windows, the USB devices list was missing from the window since 20261130.1 (the
   release notes said it was there). It shows now, with the line to plug a device in before you connect.
+- USB devices (preview) on Windows through usbipd-win, so a device keeps its own driver (no Zadig): tick a
+  device and RDP Kit Client offers each step it needs, asked first: install usbipd-win, limit it to this
+  computer (offered once), share the device. Windows asks for administrator rights; a step that can't be
+  done from here shows the exact command to run. Needs a bundled client with USB/IP, which comes with a
+  later kit release; until then nothing changes. Not yet tried on real devices.
 - Under the hood: the bundled client is FreeRDP 20261202.9 (rdp-release-kit 20261202.4).
 
 ## 20261202.6

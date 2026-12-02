@@ -58,7 +58,8 @@ if sys.argv[1:] == ["/buildconfig"]:  # $FAKE_NO_CAMERA: a client without the ca
     print("Build configuration: WITH_GFX_AV1=ON CHANNEL_AUDIN_CLIENT=ON"
           + ("" if os.environ.get("FAKE_NO_CAMERA") else " CHANNEL_RDPECAM_CLIENT=ON")
           + (" WITH_RDPEUDP=ON WITH_RDPEUDP_DEFAULT=OFF" if os.environ.get("FAKE_UDP") else "")
-          + (" CHANNEL_URBDRC_CLIENT=ON" if os.environ.get("FAKE_USB") else ""))  # $FAKE_USB: USB
+          + (" CHANNEL_URBDRC_CLIENT=ON" if os.environ.get("FAKE_USB") else "")  # $FAKE_USB: USB
+          + (" WITH_URBDRC_USBIP=ON" if os.environ.get("FAKE_USBIP") else ""))  # its usbip backend
     sys.exit(0)
 if sys.argv[1:] == ["/version"]:
     print(f"This is FreeRDP version {os.environ.get('FAKE_VERSION', '3.99.0')} (fake)")
