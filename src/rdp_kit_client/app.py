@@ -42,6 +42,7 @@ from tkinter import filedialog, font, messagebox, simpledialog, ttk
 
 from rdp_kit_client import __version__, about, codec_list, credentials, i18n
 from rdp_kit_client import folders as shared_folders
+from rdp_kit_client import cameras as camdev
 from rdp_kit_client import usb as usbdev
 from rdp_kit_client.i18n import tr
 from rdp_kit_client.names import NAME, adopt_old_config, config_dir, env, take_notice
@@ -124,7 +125,7 @@ FIELDS = {  # name -> default; everything a saved connection stores
     "microphone": False, "camera": False, "home_drive": False, "drive": "", "log_level": "(default)",
     "udp": False, "extra": "", "proxy": "", "pre": "", "pre_async": False, "pre_cleanup": True,
     "pre_wait_kind": WAIT_PORT, "pre_wait": "", "pre_timeout": "", "post": "",
-    "remember_password": True, "usb": "", "folders": "",
+    "remember_password": True, "usb": "", "folders": "", "cameras": "",
 }
 PLACEHOLDERS = "%h host   %p port   %u user   %L a free local port   %% a %"
 WAIT_KINDS = (WAIT_PORT, WAIT_OUTPUT, WAIT_TIME)
@@ -250,9 +251,10 @@ def stats_keys() -> str | None:
 
 
 STATS_ARG = "+sdl-info"
-# This computer's cameras for the remote desktop (MS-RDPECAM): the client announces each
-# camera it has and the remote app picks one, so a tick is all it takes. Off by default.
-CAMERA_ARG = "/dvc:rdpecam"
+# This computer's cameras for the remote desktop (MS-RDPECAM): the ticked ones in Devices
+# (cameras.py), every camera as /dvc:rdpecam, chosen ones as /dvc:rdpecam,device:<id>,... for a
+# client that can pick (its /help names /list:camera). Nothing by default.
+CAMERA_ARG = camdev.CHANNEL_ARG
 # A client has the camera channel when its /buildconfig says so (FreeRDP lists its CHANNEL_
 # options there since release-20261128.2); /help does not name channels.
 CAMERA_BUILT = "CHANNEL_RDPECAM_CLIENT=ON"
@@ -284,6 +286,7 @@ SERVER_STATS_ARG = "+astats"
 UDP_ARG, TCP_ONLY_ARG = "/multitransport:udp", "/multitransport:tcp-only"
 UDP_RECONNECT_ARG = "+auto-reconnect"
 UDP_BUILT = "WITH_RDPEUDP=ON"
+CAMERA_POLL_MS = 3000  # the camera list, asked again while on screen (as the USB list)
 
 
 def client_help(client: str) -> str | None:
@@ -962,12 +965,15 @@ def split_extra(text: str) -> list[str]:
 
 def build_args(v: dict, password: str, values: dict | None = None,
                server_stats: bool = True, camera: bool = True, udp: bool = False,
-               usb: bool = True, usbip: list[str] | None = None) -> list[str]:
+               usb: bool = True, usbip: list[str] | None = None,
+               camera_pick: bool = True) -> list[str]:
     """Client arguments for the connection settings v, without the program name.
 
     values fills the placeholders in the proxy and the extra arguments. server_stats:
     with live stats, also the server's rows (+astats); False for a client without them.
     camera: False for a client without the camera channel, which then gets none.
+    camera_pick: False for a client that cannot choose cameras (no /list:camera): it still
+    gets every camera when that is the choice, but chosen ones never (never all instead).
     usb: False for a client without USB (urbdrc), which then gets no /usb.
     usbip: the chosen devices usbipd-win shares (Windows, a client with the usbip backend):
     they go through it (/usb:sys:usbip) and the other chosen ones are not lent.
@@ -1032,8 +1038,9 @@ def build_args(v: dict, password: str, values: dict | None = None,
         args.append("/sound")
     if v["microphone"]:
         args.append("/microphone")
-    if v["camera"] and camera:
-        args.append(CAMERA_ARG)
+    camera_arg = camdev.camera_arg(camdev.choice_of(v), camera_pick)
+    if camera_arg and camera:
+        args.append(camera_arg)
     usb_ids = usbdev.parse_ids(v["usb"])
     if usb_ids and usb:
         args.append(usbdev.usb_arg(usbip, usbip=True) if usbip else usbdev.usb_arg(usb_ids))
@@ -2426,9 +2433,7 @@ class App(ttk.Frame):
         self._check(f, 0, tr("Clipboard"), "clipboard")
         self._check(f, 1, tr("Play remote sound here"), "sound")
         self._check(f, 2, tr("Microphone"), "microphone")
-        self._check(f, 3, tr("Camera"), "camera")
-        ttk.Label(f, text=tr("Share this computer's camera"), foreground="gray").grid(
-            row=4, column=1, sticky="w")
+        self._camera_section(f, 3)
         self._check(f, 5, tr("Share home folder"), "home_drive")
         self._folders_section(f, 6)
         self._usb_section(f, 7)
@@ -2828,6 +2833,149 @@ class App(ttk.Frame):
 
         self._off_thread(lambda: tools.usbipd_bind(d["busid"]), done)
 
+    def _camera_section(self, f, row: int):
+        """Cameras: one tick per camera of this computer, as the client itself lists them
+        (`/list:camera`, with the ids it takes), and one for every camera; nothing ticked
+        by default, saved per connection (cameras.py). The list is asked of the client on
+        another thread, when the window opens and on Refresh."""
+        box = ttk.Frame(f)
+        box.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(8, 2))
+        head = ttk.Frame(box)
+        head.pack(anchor="w", fill="x")
+        title = ttk.Label(head, text=tr("Cameras"))
+        title.pack(side="left")
+        self.marks.append((title, {"camera", "cameras"}))
+        ttk.Button(head, text=tr("Refresh"), command=self._camera_refresh).pack(side="right")
+        ttk.Label(box, text=tr("Tick a camera to let the remote computer use it while you're "
+                               "connected. Nothing is shared until you tick one."),
+                  foreground="gray", wraplength=460, justify="left").pack(anchor="w")
+        self.camera_rows = ttk.Frame(box)
+        self.camera_rows.pack(anchor="w", pady=2)
+        self.camera_state_note = ttk.Label(box, text="", wraplength=460, justify="left")
+        self.camera_state_note.pack(anchor="w")
+        self.camera_lists: dict[str, list[dict] | None] = {}  # client -> its /list:camera
+        self.asking_cameras: set[str] = set()  # clients asked for their list right now
+        for key in ("cameras", "camera", "client"):
+            self.vars[key].trace_add("write", lambda *_: self._camera_show())
+        self._camera_refresh()
+        self.after(CAMERA_POLL_MS, self._camera_poll)
+
+    def _camera_poll(self):
+        """Cameras are plugged in and out: while the list is on screen, ask the client again
+        every few seconds (one ask at a time), so a camera shows up by itself; Refresh asks at
+        once. Hidden (another tab), nothing runs."""
+        if not self.winfo_exists():
+            return
+        if self.camera_rows.winfo_viewable():
+            self._camera_refresh()
+        self.after(CAMERA_POLL_MS, self._camera_poll)
+
+    def _camera_refresh(self):
+        """Ask the chosen client for its cameras again (they are plugged in and out), on
+        another thread; the rows follow its answer."""
+        if getattr(self, "camera_rows", None) is None:
+            return
+        client = self._resolve_client(self.vars["client"].get())
+        if client and client not in self.asking_cameras:
+            self.asking_cameras.add(client)
+            result = []
+            threading.Thread(target=lambda: result.append(
+                camdev.list_cameras(client, **no_console())), daemon=True).start()
+
+            def wait():
+                if not result:
+                    self.after(50, wait)
+                    return
+                self.asking_cameras.discard(client)
+                before = self.camera_lists.get(client, ())
+                self.camera_lists[client] = result[0]
+                if result[0] is None and before is not None:  # said once, not every poll
+                    self._log(f"cameras: {client} cannot list them ({camdev.LIST_ARG})")
+                if self.winfo_exists() and result[0] != before:
+                    self._camera_show()
+                    self._refresh_preview()
+
+            wait()
+            if client not in self.camera_lists:  # "Looking for cameras…" the first time only
+                self._camera_show()
+        # whether the client has the camera channel: its /buildconfig, as for UDP and USB
+        self.after_idle(lambda: self.winfo_exists() and self._udp_state(background=True))
+
+    def _camera_pick(self, client: str) -> bool | None:
+        """Whether the client can choose cameras (device:<id>): it listed them, or its /help
+        names /list:camera; None when neither is known yet."""
+        if getattr(self, "camera_lists", {}).get(client) is not None:
+            return True
+        return camdev.can_pick(self.helps.get(client))
+
+    def _camera_show(self):
+        """The rows: every camera, then each camera the client listed, then the chosen ones
+        it did not list (unplugged now), ticked as the connection saved them."""
+        if getattr(self, "camera_rows", None) is None or getattr(self, "camera_showing", False):
+            return
+        self.camera_showing = True  # ticking writes vars["cameras"], which calls this again
+        try:
+            for child in self.camera_rows.winfo_children():
+                child.destroy()
+            choice = camdev.choice_of(self._form())
+            client = self._resolve_client(self.vars["client"].get())
+            without = bool(client) and self._has_camera(client) is False
+            listed = self.camera_lists.get(client) if client else None
+            asking = client in self.asking_cameras
+            every = tk.BooleanVar(value=choice == camdev.ALL)
+            box = ttk.Checkbutton(self.camera_rows, text=tr("All cameras (also ones plugged "
+                                                            "in later)"),
+                                  variable=every, command=lambda: self._camera_tick(
+                                      camdev.ALL, every.get()))
+            box.pack(anchor="w")
+            if without:
+                box.configure(state="disabled")
+            names = {c["id"]: c["name"] for c in listed or []}
+            ids = list(names) + [i for i in (choice if choice != camdev.ALL else [])
+                                 if i not in names]
+            for cam in ids:
+                var = tk.BooleanVar(value=choice == camdev.ALL or cam in choice)
+                text = tr("{name} ({id})", name=names[cam] or tr("Unknown camera"), id=cam) \
+                    if cam in names else tr("{id} (not plugged in now)", id=cam)
+                row = ttk.Checkbutton(self.camera_rows, text=text, variable=var,
+                                      command=lambda cam=cam, var=var: self._camera_tick(
+                                          cam, var.get()))
+                row.pack(anchor="w", padx=(16, 0))
+                if without or choice == camdev.ALL:
+                    row.configure(state="disabled")
+            if without:
+                note = tr("This client was built without the camera channel, so it can't "
+                          "share a camera.")
+            elif asking and listed is None:
+                note = tr("Looking for cameras…")
+            elif client and client in self.camera_lists and listed is None:
+                note = tr("The FreeRDP program this connection uses is too old to share only "
+                          "the cameras you tick: update it, or tick \"All cameras\".")
+            elif listed == []:
+                note = tr("No camera found. Plug one in; it shows up here by itself.")
+            else:
+                note = ""
+            self.camera_state_note.configure(text=note)
+        finally:
+            self.camera_showing = False
+
+    def _camera_tick(self, camera: str, on: bool):
+        """A row ticked or unticked: the saved choice follows. Every camera is one choice;
+        unticking it chooses none. The old "camera" field follows (any camera at all)."""
+        choice = camdev.choice_of(self._form())
+        if camera == camdev.ALL:
+            choice = camdev.ALL if on else []
+        else:
+            ids = [i for i in (choice if choice != camdev.ALL else []) if i != camera]
+            choice = ids + [camera] if on else ids
+        self.camera_showing = True  # one redraw, after both are written
+        try:
+            self.vars["cameras"].set(camdev.saved_text(choice))
+            self.vars["camera"].set(bool(choice))
+        finally:
+            self.camera_showing = False
+        self._camera_show()
+
     def _advanced_tab(self, parent):
         f = self._grid(parent)
         self._row(f, 0, tr("Log level"), self._choices(f, "log_level", LOG_LEVELS,
@@ -2869,6 +3017,7 @@ class App(ttk.Frame):
                 if self.winfo_exists():
                     self._udp_state()
                     self._usb_show()  # greyed out when the client has no USB
+                    self._camera_show()  # and when it has no camera channel
                     self._refresh_preview()  # tcp-only or udp, now that the build is known
 
             wait()
@@ -2950,7 +3099,7 @@ class App(ttk.Frame):
         are now, read on the Tk thread."""
         return (v["client"], list(self.clients), dict(self.versions), dict(self.helps),
                 dict(self.cannot_start), (self.winfo_screenwidth(), self.winfo_screenheight()),
-                dict(self.buildconfigs), bool(v.get("camera")))
+                dict(self.buildconfigs), bool(camdev.choice_of(v)))
 
     def _take(self, asked: dict):
         """Keep what gather() learnt: the versions it could tell, the clients Auto passed
@@ -2960,10 +3109,12 @@ class App(ttk.Frame):
             self.cannot_start = dict(asked["cannot_start"])
         if asked["client"] and asked["help"] is not None:
             self.helps[asked["client"]] = asked["help"]
+            self._camera_show()
         if asked["client"] and asked.get("buildconfig") is not None:
             self.buildconfigs[asked["client"]] = asked["buildconfig"]
             self._udp_state()
             self._usb_show()
+            self._camera_show()
 
     def _has_camera(self, client: str) -> bool | None:
         """Whether the client has the camera channel, by its /buildconfig; None when that
@@ -3010,7 +3161,8 @@ class App(ttk.Frame):
                               camera=self._has_camera(client) is True,
                               udp=self._has_udp(client) is True,
                               usb=self._has_usb(client) is True,
-                              usbip=self._usbip_ids(v, client))
+                              usbip=self._usbip_ids(v, client),
+                              camera_pick=self._camera_pick(client) is True)
         except ValueError as e:  # unbalanced quotes in the extra arguments
             return tr("error in extra arguments: {error}", error=e)
         return join_command([client, *args])
@@ -3133,14 +3285,25 @@ class App(ttk.Frame):
                                     "{arrow} Show live stats, or pick a newer client.",
                                     name=name, client=client, arrow=GLYPHS["arrow"]))
             return False
-        if v["camera"] and self._has_camera(client) is None:
+        chosen = camdev.choice_of(v)
+        if chosen and self._has_camera(client) is None:
             # given the camera, a client without the channel would not connect at all
             self._log(f"{name}: could not tell whether {client} has the camera channel "
                       "(no answer to /buildconfig); connecting without the camera")
-        elif v["camera"] and self._has_camera(client) is False:
+        elif chosen and self._has_camera(client) is False:
             # without the channel the client would get an argument it cannot use
             self._log(f"{name}: {client} has no camera channel (FreeRDP {CAMERA_SINCE} and "
                       "newer); connecting without the camera")
+        elif chosen == camdev.ALL:
+            self._log(f"{name}: cameras: every camera ({camdev.CHANNEL_ARG})")
+        elif chosen and self._camera_pick(client) is not True:
+            # an older client ignores device:<id> and would announce every camera: the
+            # chosen ones are honoured or refused, never widened to all
+            self._log(f"{name}: cameras: {len(chosen)} chosen, but {client} cannot choose "
+                      f"cameras (no {camdev.LIST_ARG} in its help); connecting without the "
+                      "camera")
+        elif chosen:
+            self._log(f"{name}: cameras: {len(chosen)} chosen ({', '.join(chosen)})")
         if usbdev.parse_ids(v["usb"]) and self._has_usb(client) is None:
             self._log(f"{name}: could not tell whether {client} has USB (no answer to "
                       "/buildconfig); connecting without the USB devices")
@@ -3230,7 +3393,9 @@ class App(ttk.Frame):
             udp = self._has_udp(client) is True
             usb = self._has_usb(client) is True
             usbip = self._usbip_ids(v, client)
-            args = build_args(v, password or "", values, server_stats, camera, udp, usb, usbip)
+            pick = self._camera_pick(client) is True
+            args = build_args(v, password or "", values, server_stats, camera, udp, usb, usbip,
+                              camera_pick=pick)
         except ValueError as e:
             messagebox.showerror(NAME, tr("{name}: extra arguments: {error}", name=name, error=e))
             return False
@@ -3239,7 +3404,7 @@ class App(ttk.Frame):
             return False
 
         shown = build_args(v, HIDDEN if password else "", values, server_stats, camera, udp, usb,
-                           usbip)
+                           usbip, camera_pick=pick)
         notes = [f"started: {join_command([client, *shown])}"]
         named = shared_folders.drive_args(
             shared_folders.with_legacy(shared_folders.parse(v["folders"]), v["drive"]))[1]
@@ -3276,7 +3441,8 @@ class App(ttk.Frame):
         session = Session(name, v, values, argv, stdin, notes, self.output, env, lent)
         self.sessions.append(session)
         self.running_list.insert("end", session.label)
-        if v["camera"] and not camera:  # asked for, but this client cannot share one
+        chosen = camdev.choice_of(v)
+        if chosen and not camera:  # asked for, but this client cannot share one
             session.no_camera = True
             self._relabel(session)
             if has_camera is False:  # known to lack it; unknown: the log says why
@@ -3284,6 +3450,13 @@ class App(ttk.Frame):
                 self.camera_note.configure(text=tr(
                     "{session}: no camera (this client cannot share one; it needs FreeRDP "
                     "{version} or newer)", session=session.label, version=CAMERA_SINCE))
+        elif chosen and chosen != camdev.ALL and not pick:  # chosen cameras, a client that
+            session.no_camera = True                           # would share every one
+            self._relabel(session)
+            self.camera_session = session
+            self.camera_note.configure(text=tr(
+                "{session}: no camera (its FreeRDP program is too old to share only the "
+                "cameras you ticked; update it, or tick \"All cameras\")", session=session.label))
         if v["stats"] and not server_stats:  # where the overlay's server rows would be
             session.no_server_rows = True
             self._relabel(session)

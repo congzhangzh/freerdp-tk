@@ -970,37 +970,153 @@ def test_live_stats_get_the_server_rows_unless_the_client_is_too_old(make_ui, fa
     assert ("+astats" in ui.preview.get("1.0", "end")) is not old
 
 
-def test_the_camera_is_saved_per_connection(make_ui, fake_client):
-    """Devices: Camera, off by default, passes /dvc:rdpecam, is kept with each saved
-    connection, and reaches the client."""
+def camera_box(ui, text):
+    """The Cameras row with this text."""
+    return next(w for w in widgets(ui) if w.winfo_class() == "TCheckbutton"
+                and w.cget("text") == text)
+
+
+ALL_CAMERAS = "All cameras (also ones plugged in later)"
+CAM_1 = "Integrated Camera (usb-0000:00:14.0-1)"
+CAM_2 = "Logitech C920 (usb-0000:00:14.0-2)"
+
+
+def test_the_cameras_are_saved_per_connection(make_ui, fake_client):
+    """Devices: the client's own camera list, nothing ticked by default; a ticked camera
+    goes as /dvc:rdpecam,device:<id>, every camera as /dvc:rdpecam; each saved connection
+    keeps its choice, and it reaches the client."""
     ui = make_ui()
-    box = next(w for w in widgets(ui) if w.winfo_class() == "TCheckbutton"
-               and w.cget("text") == "Camera")
-    assert ui.vars["camera"].get() is False
+    pump(ui, lambda: any(w.winfo_class() == "TCheckbutton" and w.cget("text") == CAM_2
+                         for w in widgets(ui)))  # the client listed its cameras
+    assert ui.vars["cameras"].get() == "" and ui.vars["camera"].get() is False
     type_into(ui, entry_for(ui, ui.name), "lab")
     type_into(ui, entry_for(ui, ui.vars["host"]), "rdp.example.com")
-    ui.tabs.select(box.master.tab_page)  # the Devices tab, as a user would open it
+    box = camera_box(ui, CAM_2)
+    ui.tabs.select(box.master.master.master.tab_page)  # the Devices tab, as a user opens it
     ui.root.update()
     assert "/dvc:rdpecam" not in ui.preview.get("1.0", "end")
     click(ui, box)
-    pump(ui, lambda: ui.vars["camera"].get())
-    # in the preview once the client's build is known to have the channel (asked once the
-    # window is built, on every platform), as Connect sends it
-    pump(ui, lambda: "/dvc:rdpecam" in ui.preview.get("1.0", "end"))
+    pump(ui, lambda: ui.vars["cameras"].get() == "usb-0000:00:14.0-2")
+    assert ui.vars["camera"].get() is True
+    # in the preview once the client's build is known to have the channel, as Connect sends it
+    pump(ui, lambda: "/dvc:rdpecam,device:usb-0000:00:14.0-2" in ui.preview.get("1.0", "end"))
     click(ui, button(ui, "Save"))
     ui.name.set("other")
-    click(ui, box)
-    pump(ui, lambda: not ui.vars["camera"].get())
+    click(ui, camera_box(ui, CAM_2))  # off again
+    click(ui, camera_box(ui, ALL_CAMERAS))
+    pump(ui, lambda: ui.vars["cameras"].get() == "*")
+    assert str(camera_box(ui, CAM_1).cget("state")) == "disabled"  # every camera: all of them
+    click(ui, button(ui, "Save"))
+    ui.name.set("none")
+    click(ui, camera_box(ui, ALL_CAMERAS))
+    pump(ui, lambda: ui.vars["cameras"].get() == "" and not ui.vars["camera"].get())
     click(ui, button(ui, "Save"))
     stored = json.loads(ui.store.read_text(encoding="utf-8"))
-    assert stored["lab"]["camera"] is True and stored["other"]["camera"] is False
+    assert stored["lab"]["cameras"] == "usb-0000:00:14.0-2"
+    assert stored["other"]["cameras"] == "*"
+    assert stored["none"]["cameras"] == "" and stored["none"]["camera"] is False
     again = make_ui()
     again.saved_list.selection_set(again.visible.index("lab"))
     again._on_select()
-    assert again.vars["camera"].get() is True
+    assert again.vars["cameras"].get() == "usb-0000:00:14.0-2"
+    pump(again, lambda: again._camera_pick(again._resolve_client(
+        again.vars["client"].get())) is True)
     assert again._launch("lab", again._form(), "s3cret!") is True
     pump(again, fake_client.exists)
-    assert "/dvc:rdpecam" in json.loads(fake_client.read_text(encoding="utf-8"))["stdin"].splitlines()
+    stdin = json.loads(fake_client.read_text(encoding="utf-8"))["stdin"].splitlines()
+    assert "/dvc:rdpecam,device:usb-0000:00:14.0-2" in stdin
+    assert "cameras: 1 chosen (usb-0000:00:14.0-2)" in log_text(again)
+
+
+def test_an_old_camera_tick_is_every_camera(make_ui, fake_client):
+    """A connection saved before the list (camera: True) still shares every camera: All is
+    ticked, the cameras with it."""
+    ui = make_ui()
+    pump(ui, lambda: any(w.winfo_class() == "TCheckbutton" and w.cget("text") == CAM_1
+                         for w in widgets(ui)))
+    ui.vars["host"].set("rdp.example.com")
+    ui.vars["camera"].set(True)
+    ui.root.update()
+    assert camera_box(ui, ALL_CAMERAS).instate(["selected"])
+    assert camera_box(ui, CAM_1).instate(["selected", "disabled"])
+    pump(ui, lambda: "/dvc:rdpecam" in ui.preview.get("1.0", "end"))
+    assert "device:" not in ui.preview.get("1.0", "end")
+
+
+def test_a_chosen_camera_not_plugged_in_stays_chosen(make_ui, fake_client, monkeypatch):
+    """A saved camera the client does not list now is shown, ticked, so it can be unticked;
+    it is still sent (FreeRDP warns that no camera has it)."""
+    monkeypatch.setenv("FAKE_CAMERAS", "  usb-0000:00:14.0-1\tIntegrated Camera")
+    ui = make_ui()
+    pump(ui, lambda: any(w.winfo_class() == "TCheckbutton" and w.cget("text") == CAM_1
+                         for w in widgets(ui)))
+    ui.vars["cameras"].set("usb-0000:00:14.0-1,usb-gone")
+    ui.root.update()
+    assert camera_box(ui, "usb-gone (not plugged in now)").instate(["selected"])
+    assert camera_box(ui, CAM_1).instate(["selected"])
+    click(ui, camera_box(ui, "usb-gone (not plugged in now)"))
+    pump(ui, lambda: ui.vars["cameras"].get() == "usb-0000:00:14.0-1")
+
+
+def test_a_camera_plugged_in_shows_up_by_itself(make_ui, fake_client, monkeypatch):
+    """While Devices is open the list is asked again every few seconds: a camera plugged in
+    shows up without Refresh (the product owner's hot-plug rule)."""
+    monkeypatch.setenv("FAKE_CAMERAS", "")
+    ui = make_ui()
+    ui.tabs.select(ui.camera_rows.master.master.tab_page)
+    pump(ui, lambda: ui.camera_state_note.cget("text") ==
+         "No camera found. Plug one in; it shows up here by itself.")
+    monkeypatch.setenv("FAKE_CAMERAS", "  usb-0000:00:14.0-1\tIntegrated Camera")
+    pump(ui, lambda: any(w.winfo_class() == "TCheckbutton" and w.cget("text") == CAM_1
+                         for w in widgets(ui)), timeout=2 * app_poll_seconds() + 10)
+    assert ui.camera_state_note.cget("text") == ""
+
+
+def app_poll_seconds() -> float:
+    from rdp_kit_client import app
+    return app.CAMERA_POLL_MS / 1000
+
+
+def test_no_camera_is_said(make_ui, fake_client, monkeypatch):
+    monkeypatch.setenv("FAKE_CAMERAS", "")
+    ui = make_ui()
+    pump(ui, lambda: ui.camera_state_note.cget("text") ==
+         "No camera found. Plug one in; it shows up here by itself.")
+
+
+def test_an_old_client_shares_every_camera_but_never_widens_a_choice(make_ui, fake_client,
+                                                                      monkeypatch):
+    """A client from before the list ignores device:<id> and would share every camera: given
+    chosen cameras it gets no camera at all, and the window says why; every camera still
+    works (plain /dvc:rdpecam, as before)."""
+    from rdp_kit_client import app
+    monkeypatch.setenv("FAKE_NO_CAMERA_LIST", "1")
+    monkeypatch.setenv("FAKE_SAY", "[INFO][fake] - session up")
+    monkeypatch.setenv("FAKE_STAY", "3")
+    ui = make_ui()
+    pump(ui, lambda: ui.camera_state_note.cget("text") ==
+         "The FreeRDP program this connection uses is too old to share only the cameras you "
+         "tick: update it, or tick \"All cameras\".")
+    assert ui._launch("demo", {"host": "rdp.example.com", "camera": True,
+                               "cameras": "usb-0000:00:14.0-1"}, "s3cret!") is True
+    session = ui.sessions[0]
+    assert ui.running_list.get(0) == f"{session.label} {app.GLYPHS['dot']} no camera"
+    assert ui.camera_note.cget("text") == (
+        f"{session.label}: no camera (its FreeRDP program is too old to share only the cameras "
+        "you ticked; update it, or tick \"All cameras\")")
+    assert "cannot choose cameras (no /list:camera in its help); connecting without the " \
+        "camera" in log_text(ui)
+    pump(ui, fake_client.exists)
+    stdin = json.loads(fake_client.read_text(encoding="utf-8"))["stdin"]
+    assert "rdpecam" not in stdin
+    pump(ui, lambda: not ui.sessions)
+    fake_client.unlink()
+    assert ui._launch("demo", {"host": "rdp.example.com", "camera": True, "cameras": "*"},
+                      "s3cret!") is True
+    pump(ui, fake_client.exists)
+    stdin = json.loads(fake_client.read_text(encoding="utf-8"))["stdin"].splitlines()
+    assert "/dvc:rdpecam" in stdin
+    assert "cameras: every camera (/dvc:rdpecam)" in log_text(ui)
 
 
 def test_the_build_is_asked_without_a_usb_section(make_ui, fake_client, monkeypatch):

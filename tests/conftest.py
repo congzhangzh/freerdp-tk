@@ -31,6 +31,17 @@ if sys.argv[1:] == ["/list:monitor"]:  # two monitors, unless $FAKE_MONITORS say
           "     * [1] [Built-in Retina Display] 1512x982\\t+0+0\\n"
           "       [2] [DELL U2720Q] 2560x1440\\t+-2560+0"))
     sys.exit(0)
+if sys.argv[1:] == ["/list:camera"]:  # as FreeRDP prints it (feature-camera-list 7a8e5bcc1)
+    if os.environ.get("FAKE_NO_CAMERA_LIST") or os.environ.get("FAKE_NO_CAMERA"):
+        sys.exit(0)  # an older client: /list knows no camera, prints nothing
+    print("[10:39:44:311] [4046740:003dbf94] [INFO][com.freerdp.channels.rdpecam-enum.client] "
+          "- [ecam_load_hal_plugin]: Loaded v4l HAL for ecam")
+    print("Cameras for /dvc:rdpecam,device:<id> (subsystem v4l):")
+    cams = os.environ.get("FAKE_CAMERAS", "  usb-0000:00:14.0-1\\tIntegrated Camera\\n"
+                          "  usb-0000:00:14.0-2\\tLogitech C920")  # "": no camera
+    if cams:
+        print(cams)
+    sys.exit(0)
 if sys.argv[1:] == ["/codec-list"]:
     if os.environ.get("FAKE_NO_CODEC_FIRST"):
         print("Unexpected keyword /codec-list")
@@ -46,6 +57,8 @@ if sys.argv[1:] == ["/help"]:  # FreeRDP 3's; $FAKE_NO_STATS: no overlay, $FAKE_
     if not os.environ.get("FAKE_NO_STRICT"):
         # as FreeRDP prints it (20261202.7): a switch, with its +
         print("    +gfx-codec-strict                 Enable Ends the session rather than ")
+    if not os.environ.get("FAKE_NO_CAMERA_LIST") and not os.environ.get("FAKE_NO_CAMERA"):
+        print("Camera Redirection, only the cameras named (ids from /list:camera):")
     if not os.environ.get("FAKE_NO_STATS"):
         print("    +sdl-info                         Enable the stats and info overlay")
         if not os.environ.get("FAKE_NO_ASTATS"):  # a client from before the server's rows
