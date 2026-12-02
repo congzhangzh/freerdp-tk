@@ -1061,7 +1061,7 @@ def test_a_chosen_camera_not_plugged_in_stays_chosen(make_ui, fake_client, monke
 def test_a_camera_plugged_in_shows_up_by_itself(make_ui, fake_client, monkeypatch):
     """While Devices is open the list is asked again every few seconds: a camera plugged in
     shows up without Refresh (the product owner's hot-plug rule)."""
-    monkeypatch.setenv("FAKE_CAMERAS", "")
+    monkeypatch.setenv("FAKE_CAMERAS", "none")
     ui = make_ui()
     ui.tabs.select(ui.camera_rows.master.master.tab_page)
     pump(ui, lambda: ui.camera_state_note.cget("text") ==
@@ -1078,7 +1078,7 @@ def app_poll_seconds() -> float:
 
 
 def test_no_camera_is_said(make_ui, fake_client, monkeypatch):
-    monkeypatch.setenv("FAKE_CAMERAS", "")
+    monkeypatch.setenv("FAKE_CAMERAS", "none")
     ui = make_ui()
     pump(ui, lambda: ui.camera_state_note.cget("text") ==
          "No camera found. Plug one in; it shows up here by itself.")

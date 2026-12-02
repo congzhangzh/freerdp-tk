@@ -38,8 +38,11 @@ if sys.argv[1:] == ["/list:camera"]:  # as FreeRDP prints it (feature-camera-lis
           "- [ecam_load_hal_plugin]: Loaded v4l HAL for ecam")
     print("Cameras for /dvc:rdpecam,device:<id> (subsystem v4l):")
     cams = os.environ.get("FAKE_CAMERAS", "  usb-0000:00:14.0-1\\tIntegrated Camera\\n"
-                          "  usb-0000:00:14.0-2\\tLogitech C920")  # "": no camera
-    if cams:
+                          "  usb-0000:00:14.0-2\\tLogitech C920")
+    # "none": no camera. Not "": on Windows an empty variable never reaches this process (the CRT's
+    # putenv("X=") removes it, and cmd.exe, which runs the .CMD wrapper, can't hold one either), so
+    # the default list above came back instead (tk run 46987722364, windows-latest)
+    if cams != "none":
         print(cams)
     sys.exit(0)
 if sys.argv[1:] == ["/codec-list"]:

@@ -5,7 +5,7 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
-## 20261202.6
+## 20261202.7
 
 - Fixed: on Windows, the USB devices list was missing from the window since 20261130.1 (the
   release notes said it was there). It shows now, with the line to plug a device in before you connect.
