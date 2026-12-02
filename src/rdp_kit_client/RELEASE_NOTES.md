@@ -5,7 +5,7 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
-## Unreleased
+## 20261202.6
 
 - Fixed: on Windows, the USB devices list was missing from the window since 20261130.1 (the
   release notes said it was there). It shows now, with the line to plug a device in before you connect.
@@ -20,11 +20,8 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
   runs as root for that session. Not yet tried on a real Mac.
 - USB devices (preview): the list follows devices plugged in or out by itself (Refresh is still there).
 - **Cameras, one by one:** the Devices tab lists each camera with its own tick, plus "All cameras" (also ones plugged in later). Nothing is ticked at first, the choice is saved per connection, and the list updates by itself while it is open. Only the ticked cameras are offered to the remote computer. A connection saved with the old "Camera" tick still shares all cameras. Tested with FreeRDP's own server; not yet with a Windows remote computer.
+- **Fixed (Windows):** a session with HEVC (the default first choice) showed no picture on a PC whose graphics card decodes HEVC; it now decodes on the GPU.
 - Under the hood: the bundled client is FreeRDP 20261202.15 (rdp-release-kit 20261202.6).
-
-## 20261202.6
-
-- Under the hood: the bundled client is FreeRDP 20261202.8 (rdp-release-kit 20261202.3).
 
 ## 20261202.5
 
