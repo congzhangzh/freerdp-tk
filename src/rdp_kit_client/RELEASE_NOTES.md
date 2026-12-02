@@ -12,8 +12,8 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 - USB devices (preview) on Windows through usbipd-win, so a device keeps its own driver (no Zadig): tick a
   device and RDP Kit Client offers each step it needs, asked first: install usbipd-win, limit it to this
   computer (offered once), share the device. Windows asks for administrator rights; a step that can't be
-  done from here shows the exact command to run. Needs a bundled client with USB/IP, which comes with a
-  later kit release; until then nothing changes. Not yet tried on real devices.
+  done from here shows the exact command to run. The bundled client has USB/IP from this release on
+  (rdp-release-kit 20261202.6). Not yet tried on real devices.
 - USB devices (preview) on a Mac: a device macOS uses itself, such as a USB stick, is listed now (never the
   startup disk, and no disk at all when the startup disk can't be told). Connecting with one ticked asks
   first, then runs that connection as administrator: macOS asks for your password, and the whole client
