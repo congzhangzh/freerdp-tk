@@ -339,3 +339,34 @@ def test_windows_real_usbipd_install_limit_and_bind():
     assert usb_windows.usbipd_firewall_open() is False
     code, said = usb_windows.usbipd_bind("9-9")
     assert code not in (0, None) and "9-9" in said, (code, said)
+
+
+# --- macOS: a disk macOS holds is offered only when the startup disk is known, and never it
+DISKUTIL_APFS = b"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>APFSPhysicalStores</key><array><dict><key>APFSPhysicalStore</key><string>disk0s2</string></dict></array>
+<key>DeviceIdentifier</key><string>disk3s1s1</string>
+<key>ParentWholeDisk</key><string>disk3</string>
+</dict></plist>"""
+
+
+def test_macos_boot_disks():
+    assert usb.mac_boot_disks(DISKUTIL_APFS) == {"disk0"}  # the physical store, not disk3
+    hfs = DISKUTIL_APFS.replace(b"<key>APFSPhysicalStores</key><array><dict><key>APFSPhysical"
+                                b"Store</key><string>disk0s2</string></dict></array>", b"")
+    assert usb.mac_boot_disks(hfs) == {"disk3"}
+    assert usb.mac_boot_disks(b"not a plist") is None
+    assert usb.mac_boot_disks(b"") is None
+
+
+def test_macos_a_stick_is_offered_held_unless_it_may_be_the_startup_disk():
+    def data(bsd):
+        media = [{"_name": "SanDisk Ultra", **({"bsd_name": bsd} if bsd else {})}]
+        return {"SPUSBHostDataType": [{"_name": "Ultra", "vendor_id": "0x0781",
+                                       "product_id": "0x5581", "Media": media}]}
+    stick = {"id": "0781:5581", "name": "Ultra", "kind": usb.STORAGE, "held": True}
+    assert usb.profiler_devices(data("disk4"), {"disk0"}) == [stick]
+    assert usb.profiler_devices(data("disk4"), None) == []  # startup disk unknown: no disk
+    assert usb.profiler_devices(data("disk0"), {"disk0"}) == []  # the startup disk itself
+    assert usb.profiler_devices(data(None), {"disk0"}) == []  # a disk without its name

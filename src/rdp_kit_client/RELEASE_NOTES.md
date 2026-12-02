@@ -14,6 +14,10 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
   computer (offered once), share the device. Windows asks for administrator rights; a step that can't be
   done from here shows the exact command to run. Needs a bundled client with USB/IP, which comes with a
   later kit release; until then nothing changes. Not yet tried on real devices.
+- USB devices (preview) on a Mac: a device macOS uses itself, such as a USB stick, is listed now (never the
+  startup disk, and no disk at all when the startup disk can't be told). Connecting with one ticked asks
+  first, then runs that connection as administrator: macOS asks for your password, and the whole client
+  runs as root for that session. Not yet tried on a real Mac.
 - Under the hood: the bundled client is FreeRDP 20261202.15 (rdp-release-kit 20261202.6).
 
 ## 20261202.6

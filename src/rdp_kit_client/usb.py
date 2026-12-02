@@ -12,6 +12,7 @@ is found again on any port; FreeRDP then takes every plugged-in device with that
 
 import json
 import os
+import plistlib
 import re
 import subprocess
 import sys
@@ -172,11 +173,34 @@ def sysfs_devices(root: str = "/sys/bus/usb/devices", boot: list[str] | None = N
 MAC_HIDDEN = re.compile(r"keyboard|mouse|trackpad|\bhub\b", re.IGNORECASE)
 
 
-def profiler_devices(data: dict) -> list[dict]:
+def mac_boot_disks(text: bytes | None = None) -> set[str] | None:
+    """macOS: the whole disks the startup volume lives on ("disk0"): its APFS physical stores,
+    else the disk it is on, from `diskutil info -plist /` (text, when given, is its output);
+    None when that can't be told, and then no disk is offered at all."""
+    if text is None:
+        try:
+            text = subprocess.run(["diskutil", "info", "-plist", "/"], capture_output=True,
+                                  timeout=20).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+    try:
+        info = plistlib.loads(text)
+    except (plistlib.InvalidFileException, ValueError, TypeError):
+        return None
+    if not isinstance(info, dict):
+        return None
+    names = [str(s.get("APFSPhysicalStore", "")) for s in info.get("APFSPhysicalStores") or []
+             if isinstance(s, dict)] or [str(info.get("ParentWholeDisk", ""))]
+    disks = {m.group(1) for n in names if (m := re.match(r"^(disk\d+)", n))}
+    return disks or None
+
+
+def profiler_devices(data: dict, boot: set[str] | None = None) -> list[dict]:
     """macOS: the devices in system_profiler's JSON (SPUSBHostDataType or SPUSBDataType).
     It gives no USB classes: a keyboard, mouse, trackpad or hub is known by its name. A disk
-    (a Media entry) is never listed: macOS holds it, so it can't be shared from here, and the
-    startup disk is never offered either way."""
+    (a Media entry) is one macOS holds itself: listed as storage, "held" (sharing it needs the
+    connection to run as administrator), only when the startup disks (boot, mac_boot_disks)
+    are known and it is none of them; never without its disk's name."""
     found: dict[str, dict] = {}
 
     def walk(items):
@@ -184,9 +208,13 @@ def profiler_devices(data: dict) -> list[dict]:
             vid = re.search(r"0x([0-9a-fA-F]{4})", str(item.get("vendor_id", "")))
             pid = re.search(r"0x([0-9a-fA-F]{4})", str(item.get("product_id", "")))
             title = str(item.get("_name", ""))
-            if vid and pid and not MAC_HIDDEN.search(title) and not item.get("Media"):
+            media = item.get("Media")
+            disks = {str(m.get("bsd_name", "")) for m in media or [] if isinstance(m, dict)}
+            offered = not media or (boot is not None and "" not in disks and not disks & boot)
+            if vid and pid and not MAC_HIDDEN.search(title) and offered:
                 key = f"{vid.group(1).lower()}:{pid.group(1).lower()}"
-                found.setdefault(key, {"id": key, "name": title, "kind": OTHER})
+                found.setdefault(key, {"id": key, "name": title, "kind": STORAGE, "held": True}
+                                 if media else {"id": key, "name": title, "kind": OTHER})
             walk(item.get("_items"))
 
     for key in ("SPUSBHostDataType", "SPUSBDataType"):
@@ -262,12 +290,13 @@ def list_devices() -> list[dict] | None:
     if sys.platform.startswith("linux"):
         return sysfs_devices(boot=boot_disk_paths())
     if sys.platform == "darwin":
+        boot = mac_boot_disks()
         for data_type in ("SPUSBHostDataType", "SPUSBDataType"):
             try:
                 done = subprocess.run(["system_profiler", "-json", data_type],
                                       capture_output=True, text=True, encoding="utf-8",
                                       errors="replace", timeout=20)
-                devices = profiler_devices(json.loads(done.stdout or "{}"))
+                devices = profiler_devices(json.loads(done.stdout or "{}"), boot)
             except (OSError, subprocess.SubprocessError, ValueError):
                 continue
             if devices:
