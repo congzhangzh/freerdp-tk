@@ -19,6 +19,7 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
   first, then runs that connection as administrator: macOS asks for your password, and the whole client
   runs as root for that session. Not yet tried on a real Mac.
 - USB devices (preview): the list follows devices plugged in or out by itself (Refresh is still there).
+- **Cameras, one by one:** the Devices tab lists each camera with its own tick, plus "All cameras" (also ones plugged in later). Nothing is ticked at first, the choice is saved per connection, and the list updates by itself while it is open. Only the ticked cameras are offered to the remote computer. A connection saved with the old "Camera" tick still shares all cameras. Tested with FreeRDP's own server; not yet with a Windows remote computer.
 - Under the hood: the bundled client is FreeRDP 20261202.15 (rdp-release-kit 20261202.6).
 
 ## 20261202.6
