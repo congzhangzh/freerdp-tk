@@ -1,7 +1,6 @@
 """Changes in the form: what shows them, and what happens to them on the way out."""
 
 import json
-import sys
 
 import pytest
 
@@ -85,9 +84,7 @@ def test_the_tab_of_a_field_out_of_sight_says_so(ui):
 
 def test_every_field_shows_up_somewhere(ui):
     marked = set().union(*(keys for _, keys in ui.marks))
-    # Windows has no USB section (its client has no USB yet), so "usb" has no mark there
-    unshown = {"usb"} if sys.platform == "win32" else set()
-    assert marked == {"name", "password", *app.FIELDS} - unshown
+    assert marked == {"name", "password", *app.FIELDS}  # Windows too: it has the USB list
 
 
 def test_a_typed_password_counts_but_is_never_named(ui, monkeypatch):

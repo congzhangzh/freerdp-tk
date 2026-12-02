@@ -1326,6 +1326,7 @@ exec "$@"
 """
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="its fake sudo is a shell script")
 @pytest.mark.parametrize("yes", [True, False])
 def test_mac_a_held_device_runs_the_connection_as_administrator(make_ui, fake_client,
                                                                 monkeypatch, tmp_path, yes):
