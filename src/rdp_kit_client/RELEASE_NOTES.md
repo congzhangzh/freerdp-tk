@@ -8,6 +8,7 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 ## 20261202.4
 
 - **Fixed:** in 20261202.3, any codec list you changed was refused with a wrong "too old to keep the codec list" message, and the client did not connect; it now connects with your list. (The client looked for the switch under the wrong name; *Default order* was not affected.)
+- **Known issue:** a changed list whose first codec the server can send is H.264 4:2:0 (for example H.264 without the 4:4:4 tick) ends the session against our server, with a message saying why; fixed in the next release (FreeRDP 20261202.7).
 
 ## 20261202.3
 
