@@ -101,3 +101,15 @@ def test_rows_of_says_what_a_value_is(value, kind):
     assert what == kind
     assert len(rows) == len(cl.VIDEO)
 
+
+
+def test_the_strict_probe_finds_freerdps_own_help_line():
+    """FreeRDP prints its switch with a + (sdl-freerdp 20261202.7 /help, copied as is): the probe
+    must find it there. 20261202.3 looked for "/gfx-codec-strict", which no FreeRDP prints, and
+    refused every codec list as "too old" (kit round 46853186758, demo / record)."""
+    real = ("    +gfx-codec-strict                 Enable Ends the session rather than \n"
+            "                                      accept another video codec than the one \n"
+            "                                      /gfx names (codec, chroma, bit depth).\n")
+    assert cl.STRICT_HELP in real
+    older = "    /gfx:[[progressive[:on|off]|RFX[:on|off]|AVC420[:on|off]|AVC444[:on|off]]\n"
+    assert cl.STRICT_HELP not in older

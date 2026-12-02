@@ -44,7 +44,8 @@ if sys.argv[1:] == ["/help"]:  # FreeRDP 3's; $FAKE_NO_STATS: no overlay, $FAKE_
     if not os.environ.get("FAKE_NO_HIDPI"):
         print("    /sdl-hidpi:points|pixels|scale:<N>[,<id>:points|pixels|scale:<N>...]")
     if not os.environ.get("FAKE_NO_STRICT"):
-        print("    /gfx-codec-strict                 Disconnect if the server sends none of them")
+        # as FreeRDP prints it (20261202.7): a switch, with its +
+        print("    +gfx-codec-strict                 Enable Ends the session rather than ")
     if not os.environ.get("FAKE_NO_STATS"):
         print("    +sdl-info                         Enable the stats and info overlay")
         if not os.environ.get("FAKE_NO_ASTATS"):  # a client from before the server's rows

@@ -139,7 +139,10 @@ def parse(value: str) -> list[Row] | None:
 
 
 STRICT_ARG = "+gfx-codec-strict"  # disconnect when the server sends none of the ticked codecs
-STRICT_HELP = "/gfx-codec-strict"  # how /help lists it: a client with it takes HEVC's bit depth too
+# how /help lists it: a switch, "+gfx-codec-strict" (off by default; "-" were it on), never
+# "/gfx-codec-strict" (20261202.3 looked for that and refused every list); a client with it takes
+# HEVC's bit depth too
+STRICT_HELP = "gfx-codec-strict"
 
 
 def rows_of(value: str) -> tuple[list[Row], str]:

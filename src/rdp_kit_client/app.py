@@ -2877,7 +2877,7 @@ class App(ttk.Frame):
             v = {**v, "hidpi": FOLLOW_OS, "hidpi_monitors": ""}
         if (v["gfx"] not in (codec_list.DEFAULT_SETTING, codec_list.OFF_SETTING)
                 and not self._knows(client, codec_list.STRICT_HELP)):
-            # an older client can't keep a list (no /gfx-codec-strict, nor HEVC's bit depth):
+            # an older client can't keep a list (no +gfx-codec-strict, nor HEVC's bit depth):
             # refused, never connected without it (the owner, 2026-12-02: "once specified, no
             # fallback"); Default order names nothing and still connects
             messagebox.showerror(NAME, tr("{name}: {client} is too old to keep the codec list "
