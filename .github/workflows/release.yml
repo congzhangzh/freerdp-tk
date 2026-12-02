@@ -126,8 +126,13 @@ jobs:
           path: dist/
       - uses: astral-sh/setup-uv@v7
       # the client's one need from the host; a desktop has it, a runner may not
+      # the runner image's package list can name a version the mirror no longer has
+      # (2026-12-02, 20261202.7 on ubuntu-24.04-arm: libsndfile1 404, three times): read it fresh
       - if: runner.os == 'Linux'
-        run: sudo apt-get install -y -q libpulse0
+        run: |
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-ci > /dev/null
+          sudo apt-get update -q
+          sudo apt-get install -y -q libpulse0
       # By version, from a folder of wheels: uv picks the wheel as it does from PyPI.
       - name: Install the wheel of this platform and start its client
         shell: bash
