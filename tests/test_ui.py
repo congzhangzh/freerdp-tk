@@ -1367,4 +1367,5 @@ def test_mac_a_held_device_runs_the_connection_as_administrator(make_ui, fake_cl
     askpass = Path(ran[7].removeprefix("SUDO_ASKPASS="))
     assert askpass.read_text(encoding="utf-8") == app.MAC_ASKPASS
     assert askpass.stat().st_mode & 0o777 == 0o700
-    assert "USB: this connection runs as administrator (sudo) for Ultra" in log_text(ui)
+    pump(ui, lambda: "USB: this connection runs as administrator (sudo) for Ultra" in
+         log_text(ui))  # the session's notes come through its queue
