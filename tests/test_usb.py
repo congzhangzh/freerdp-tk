@@ -308,3 +308,34 @@ def test_the_app_lends_through_usbipd_only_on_windows_with_the_backend(monkeypat
     assert app.App._usbip_ids(me, {**v, "usb": "046d:c52b"}, "new") is None  # none shared
     monkeypatch.setattr(app, "IS_WIN", False)
     assert app.App._usbip_ids(me, v, "new") is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' ShellExecuteEx")
+def test_windows_run_elevated_gives_the_exit_code_and_the_output():
+    """The elevated runner of the usbipd-win steps (ShellExecuteEx "runas" of cmd.exe): the
+    command's exit code, and what it said, read back from its file. On a CI runner, whose user
+    is an administrator, Windows runs it without a prompt."""
+    from rdp_kit_client import usb_windows
+    assert usb_windows.run_elevated("echo hello from the elevated side") == (
+        0, "hello from the elevated side")
+    assert usb_windows.run_elevated("exit /b 3")[0] == 3
+
+
+@pytest.mark.skipif(sys.platform != "win32" or not os.environ.get("RDP_KIT_CLIENT_REAL_USBIPD"),
+                    reason="installs the real usbipd-win: a Windows runner with "
+                           "RDP_KIT_CLIENT_REAL_USBIPD=1 only")
+def test_windows_real_usbipd_install_limit_and_bind():
+    """The steps of W1b option d against the real usbipd-win, on a throwaway runner: winget
+    installs it, its firewall rule is found on, then off, and `usbipd bind` of a busid that
+    doesn't exist fails with usbipd-win's own words read back (no device on a runner)."""
+    from rdp_kit_client import usb_windows
+    if usb_windows.shutil.which("winget") is None:
+        pytest.skip("no winget on this runner")
+    installed, said = usb_windows.usbipd_install()
+    assert installed, said
+    assert usb_windows.usbipd_listing() is not None
+    assert usb_windows.usbipd_firewall_open() is True
+    assert usb_windows.usbipd_limit()[0] == 0
+    assert usb_windows.usbipd_firewall_open() is False
+    code, said = usb_windows.usbipd_bind("9-9")
+    assert code not in (0, None) and "9-9" in said, (code, said)
