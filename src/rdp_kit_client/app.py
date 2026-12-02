@@ -2704,11 +2704,19 @@ class App(ttk.Frame):
 
     def _usbipd_work(self, work, then, busy: bool = True):
         """work() on another thread (a step waits on winget or the UAC prompt, a question on
-        PowerShell), then then(result) on the Tk thread; the steps (busy) never overlap."""
+        PowerShell), then then(result) on the Tk thread; the steps (busy) never overlap. A
+        step that raises gives (None, what it raised): never a step left busy for good."""
         if busy:
             self.usbipd_busy = True
         result = []
-        threading.Thread(target=lambda: result.append(work()), daemon=True).start()
+
+        def run():
+            try:
+                result.append(work())
+            except Exception as e:  # noqa: BLE001 (ctypes, a broken install: said, not raised)
+                result.append((None, f"failed: {e}") if busy else None)
+
+        threading.Thread(target=run, daemon=True).start()
 
         def wait():
             if not result:
