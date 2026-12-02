@@ -5,6 +5,10 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
+## Unreleased
+
+- Under the hood: the bundled client is FreeRDP 20261202.7 (rdp-release-kit 20261202.2).
+
 ## 20261202.4
 
 - **Fixed:** in 20261202.3, any codec list you changed was refused with a wrong "too old to keep the codec list" message, and the client did not connect; it now connects with your list. (The client looked for the switch under the wrong name; *Default order* was not affected.)
