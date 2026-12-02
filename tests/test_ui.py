@@ -1314,3 +1314,57 @@ def test_folders_that_need_a_word(make_ui, tmp_path):
     assert sorted(folder_boxes(ui)) == ["share (/)"]  # no tick for the quoted one
     pump(ui, lambda: "/drive:share,/" in ui.preview.get("1.0", "end"))
     assert "hi" not in ui.preview.get("1.0", "end")
+
+
+FAKE_SUDO = """#!/bin/sh
+# records how it was run, then runs what follows "--" (as the real sudo would, as root)
+printf '%s\\n' "$@" > "$FAKE_SUDO_LOG"
+printf 'SUDO_ASKPASS=%s\\n' "$SUDO_ASKPASS" >> "$FAKE_SUDO_LOG"
+while [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"
+"""
+
+
+@pytest.mark.parametrize("yes", [True, False])
+def test_mac_a_held_device_runs_the_connection_as_administrator(make_ui, fake_client,
+                                                                monkeypatch, tmp_path, yes):
+    """macOS: a ticked device a macOS driver holds asks first (the PO's prompt 2: the whole
+    client as root); yes runs the client through sudo -A -H with our askpass, the arguments
+    still on its stdin; Cancel starts nothing and the log says why."""
+    from rdp_kit_client import app
+    stick = {"id": "0781:5581", "name": "Ultra", "kind": "storage", "held": True}
+    monkeypatch.setattr(app.usbdev, "list_devices", lambda: [dict(stick)])
+    monkeypatch.setenv("FAKE_USB", "1")
+    sudo, log = tmp_path / "sudo", tmp_path / "sudo.log"
+    sudo.write_text(FAKE_SUDO, encoding="utf-8")
+    sudo.chmod(0o755)
+    monkeypatch.setattr(app, "SUDO", str(sudo))
+    monkeypatch.setenv("FAKE_SUDO_LOG", str(log))
+    asked = []
+    monkeypatch.setattr(app, "ask_choice",
+                        lambda root, text, y, n: asked.append((text, y, n)) or yes)
+    ui = make_ui()
+    ui._usb_refresh()
+    pump(ui, lambda: client_answered(ui))
+    monkeypatch.setattr(app, "IS_MAC", True)
+    started = ui._launch("mac", {"host": "rdp.example.com", "usb": "0781:5581"}, "s3cret!")
+    assert asked and asked[0][1:] == ("Run as administrator", "Cancel")
+    assert asked[0][0].startswith("Ultra is held by a macOS driver.")
+    assert "the whole client, its network code included" in asked[0][0]
+    if not yes:
+        assert started is False and not ui.sessions and not log.exists()
+        assert "mac: not connected: not run as administrator (Ultra)" in log_text(ui)
+        return
+    assert started is True
+    pump(ui, fake_client.exists)
+    assert "/usb:id:0781:5581" in sent(fake_client)  # the arguments came through sudo's stdin
+    ran = log.read_text(encoding="utf-8").splitlines()
+    assert ran[:3] == ["-A", "-H", "-p"]
+    assert ran[3] == ("RDP Kit Client: your password on this Mac, to run the connection as "
+                      "administrator")
+    assert ran[4:7] == ["--", ui._resolve_client(ui.vars["client"].get()), "/args-from:stdin"]
+    askpass = Path(ran[7].removeprefix("SUDO_ASKPASS="))
+    assert askpass.read_text(encoding="utf-8") == app.MAC_ASKPASS
+    assert askpass.stat().st_mode & 0o777 == 0o700
+    assert "USB: this connection runs as administrator (sudo) for Ultra" in log_text(ui)

@@ -1534,6 +1534,17 @@ def ask_unsaved(root: tk.Tk, question: str, changed: list[str]) -> str | None:
     return answer[0] if answer else None
 
 
+SUDO = "/usr/bin/sudo"  # macOS's own, never one found on PATH
+# sudo's askpass on a Mac: shows sudo's prompt ($1) in a dialog, prints what is typed; a
+# Cancel prints nothing and fails, so sudo runs nothing
+MAC_ASKPASS = """#!/bin/sh
+# RDP Kit Client: the password sudo asks for (SUDO_ASKPASS), never kept
+exec /usr/bin/osascript -e 'on run argv' \\
+  -e 'text returned of (display dialog (item 1 of argv) default answer "" with hidden answer with title "RDP Kit Client" with icon caution)' \\
+  -e 'end run' "$1"
+"""
+
+
 def usbipd_listing_now() -> str | None:
     """`usbipd list`, from any thread (Windows only; None elsewhere or without usbipd-win)."""
     if not IS_WIN:
@@ -1553,7 +1564,8 @@ class Session:
     count = 0
 
     def __init__(self, name: str, v: dict, values: dict, argv: list[str], stdin: str,
-                 notes: list[str], out: queue.Queue):
+                 notes: list[str], out: queue.Queue, env: dict | None = None,
+                 usbip_lent: list[tuple[str, str]] | None = None):
         Session.count += 1
         self.name = name
         self.label = f"{name} [{Session.count}]"
@@ -1574,7 +1586,8 @@ class Session:
         self.no_camera = False  # the camera ticked, but the client has no camera channel
         # Windows: the devices lent through usbipd-win, (id, name); the log says when each is
         # back on this computer after the session
-        self.usbip_lent: list[tuple[str, str]] = []
+        self.usbip_lent = list(usbip_lent or [])
+        self.env = env  # the client's environment: None for ours (sudo's askpass on a Mac)
         threading.Thread(target=self._run, daemon=True).start()
 
     def say(self, text: str):
@@ -1699,7 +1712,7 @@ class Session:
             self.client = subprocess.Popen(self.argv, stdin=subprocess.PIPE,
                                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                            text=True, encoding="utf-8", errors="replace",
-                                           **no_console())
+                                           env=self.env, **no_console())
         except OSError as e:
             self.say(f"cannot start {self.argv[0]}: {e}")
             return
@@ -2523,8 +2536,9 @@ class App(ttk.Frame):
         ttk.Label(f, text=tr("Keyboards, mice, hubs and the startup disk are not listed."),
                   foreground="gray").grid(row=row + 4, column=0, columnspan=2, sticky="w")
         if sys.platform == "darwin":
-            ttk.Label(f, text=tr("On a Mac, only devices that macOS doesn't use itself can be "
-                                 "shared from here; a USB stick, for example, can't yet."),
+            ttk.Label(f, text=tr("On a Mac, a device that macOS uses itself (a USB stick, for "
+                                 "example) can be shared only by running the connection as "
+                                 "administrator; RDP Kit Client asks first."),
                       foreground="gray", wraplength=460, justify="left").grid(
                 row=row + 5, column=0, columnspan=2, sticky="w")
         if sys.platform == "win32":
@@ -3215,12 +3229,26 @@ class App(ttk.Frame):
             if left:
                 notes.append(f"USB: lent through usbipd-win: {', '.join(usbip)}; not lent "
                              f"(not shared by usbipd-win): {', '.join(left)}")
-        stdin = "".join(a + "\n" for a in args)
-        session = Session(name, v, values, [client, "/args-from:stdin"], stdin, notes,
-                          self.output)
+        argv, env, lent = [client, "/args-from:stdin"], None, []
+        devices = {d["id"]: d for d in getattr(self, "usb_devices", [])}
         if usbip:
-            names = {d["id"]: d["name"] or d["id"] for d in getattr(self, "usb_devices", [])}
-            session.usbip_lent = [(i, names.get(i, i)) for i in usbip]
+            lent = [(i, devices.get(i, {}).get("name") or i) for i in usbip]
+        held = [devices[i] for i in usbdev.parse_ids(v["usb"])
+                if usb and IS_MAC and devices.get(i, {}).get("held")]
+        if held:  # a device a macOS driver holds: only the client as root can take it
+            device = ", ".join(d["name"] or d["id"] for d in held)
+            if not ask_choice(self.root, tr(
+                    "{device} is held by a macOS driver. To use it in the remote session, RDP "
+                    "Kit Client must run this connection as administrator (root): the whole "
+                    "client, its network code included, then runs with full rights on this Mac. "
+                    "Run as administrator? macOS will ask for your password.", device=device),
+                    tr("Run as administrator"), tr("Cancel")):
+                self._log(f"{name}: not connected: not run as administrator ({device})")
+                return False
+            argv, env = self._as_administrator(argv)
+            notes.append(f"USB: this connection runs as administrator (sudo) for {device}")
+        stdin = "".join(a + "\n" for a in args)
+        session = Session(name, v, values, argv, stdin, notes, self.output, env, lent)
         self.sessions.append(session)
         self.running_list.insert("end", session.label)
         if v["camera"] and not camera:  # asked for, but this client cannot share one
@@ -3239,6 +3267,20 @@ class App(ttk.Frame):
                 "{session}: live stats without the server's rows; they need FreeRDP "
                 "20261121.5 or newer", session=session.label))
         return True
+
+    def _as_administrator(self, argv: list[str]) -> tuple[list[str], dict]:
+        """macOS: argv run as root by sudo, its password asked by a dialog (sudo -A: our
+        askpass, macOS's own dialog through osascript; nothing kept). -H: root's own home, so
+        no file of root's lands in this user's. Disconnect still works: sudo passes the
+        signal on to the client."""
+        askpass = self.settings_file.parent / "sudo-askpass.sh"
+        askpass.parent.mkdir(parents=True, exist_ok=True)
+        askpass.write_text(MAC_ASKPASS, encoding="utf-8")
+        askpass.chmod(0o700)
+        prompt = tr("RDP Kit Client: your password on this Mac, to run the connection as "
+                    "administrator").replace("%", "%%")  # sudo -p expands %u, %h
+        return ([SUDO, "-A", "-H", "-p", prompt, "--", *argv],
+                {**os.environ, "SUDO_ASKPASS": str(askpass)})
 
     def _ask_password(self, name: str, v: dict, prompt: str) -> str | None:
         """Ask for the password of v, and save it if the box is left ticked."""
