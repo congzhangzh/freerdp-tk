@@ -118,7 +118,7 @@ MIN_SCALE, MAX_SCALE = 50, 400
 FIELDS = {  # name -> default; everything a saved connection stores
     "client": AUTO, "host": "", "port": "", "user": "", "domain": "", "gateway": "",
     "cert": "tofu", "fullscreen": False, "size": "1600x900", "dynamic": True,
-    "multimon": False, "multimon_mode": SEPARATE, "monitors": "", "gfx": "(default)", "gfx_strict": False,
+    "multimon": False, "multimon_mode": SEPARATE, "monitors": "", "gfx": "(default)",
     "decoding": HARDWARE_FIRST, "gpu": ANY_GPU, "hidpi": FOLLOW_OS, "hidpi_scale": "150",
     "hidpi_monitors": "", "stats": False, "clipboard": True, "sound": True,
     "microphone": False, "camera": False, "home_drive": False, "drive": "", "log_level": "(default)",
@@ -1010,7 +1010,11 @@ def build_args(v: dict, password: str, values: dict | None = None,
         args.append("-gfx")
     elif v["gfx"] != "(default)":
         args.append(f"/gfx:{v['gfx']}")
-        if v.get("gfx_strict"):  # only with a list: Automatic names no codec to insist on
+        # a list is kept, never swapped for another codec (the owner, 2026-12-02: "once
+        # specified, no fallback"): a FreeRDP newer than 20261202.1 keeps it by itself, the
+        # 20261201.1 to 20261202.1 clients with the switch. Default order names nothing: the
+        # server chooses. gfx_insist is no setting: _launch drops it for a client without it.
+        if v.get("gfx_insist", True):
             args.append(codec_list.STRICT_ARG)
     args += codec_first_args(v)
     args += hidpi_args(v)
@@ -2160,7 +2164,7 @@ class App(ttk.Frame):
         are named codec-<id>-on, -colour, -bits, -up, -down (codec_list.VIDEO's ids), for
         outside drivers such as the kit's client demo."""
         box = ttk.Frame(f)
-        self._row(f, row, tr("Graphics codec"), box, "gfx", "gfx_strict")
+        self._row(f, row, tr("Graphics codec"), box, "gfx")
         self.marks[-1][0].grid_configure(sticky="nw", pady=(4, 2))  # beside the first row
         self.codec_rows = ttk.Frame(box)
         self.codec_rows.pack(fill="x")
@@ -2175,12 +2179,13 @@ class App(ttk.Frame):
         self.codec_note = ttk.Label(box, text="", foreground="gray", wraplength=460,
                                     justify="left")  # under the button: a whole line to wrap in
         self.codec_note.pack(anchor="w")
-        strict = ttk.Frame(box)
-        strict.pack(anchor="w", pady=(4, 0))
-        ttk.Label(strict, text=tr("If the server sends none of these:")).pack(side="left")
-        for value, text in ((False, tr("use what it sends (default)")), (True, tr("disconnect"))):
-            ttk.Radiobutton(strict, text=text, value=value,
-                            variable=self.vars["gfx_strict"]).pack(side="left", padx=(6, 0))
+        # two ways only (the product owner, 2026-12-02): a list of your own is kept or the
+        # session ends with the reason; Default order lets the server choose. A connection saved
+        # with the old "use what it sends" opens as its list, kept like any other.
+        ttk.Label(box, text=tr("Change any row and the client insists on your list; Default "
+                               "order lets the server choose."),
+                  name="codec-insist", foreground="gray", wraplength=460, justify="left").pack(
+            anchor="w", pady=(4, 0))
         ttk.Label(box, text=tr("The client offers the ticked codecs in this order; the server "
                                "picks the first it can send. 4:4:4 keeps coloured text sharp; "
                                "10-bit gives smoother gradients."),
@@ -2873,11 +2878,11 @@ class App(ttk.Frame):
             v = {**v, "hidpi": FOLLOW_OS, "hidpi_monitors": ""}
         if (v["gfx"] not in (codec_list.DEFAULT_SETTING, codec_list.OFF_SETTING)
                 and not self._knows(client, codec_list.STRICT_HELP)):
-            # FreeRDP 20261201.1 and newer take both; an older client stops on either
-            if v["gfx_strict"]:
-                self._log(f"{name}: {client} has no {codec_list.STRICT_HELP} (FreeRDP "
-                          "20261201.1 and newer); connecting without it")
-                v = {**v, "gfx_strict": False}
+            # FreeRDP 20261201.1 and newer take both; an older client stops on either (and can't
+            # keep the list)
+            self._log(f"{name}: {client} has no {codec_list.STRICT_HELP} (FreeRDP "
+                      "20261201.1 and newer); connecting without it")
+            v = {**v, "gfx_insist": False}
             if codec_list.without_bits(v["gfx"]) != v["gfx"]:
                 self._log(f"{name}: {client} does not take HEVC's bit depth (FreeRDP "
                           "20261201.1 and newer); connecting with HEVC at Automatic")

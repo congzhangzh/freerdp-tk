@@ -372,12 +372,31 @@ def test_the_codec_rows_are_found_by_name(make_ui):
     assert named(ui.root, "codec-av1-bits").instate(["disabled"])  # AV1 10-bit comes later
 
 
-def test_strict_goes_with_a_list_only():
+@pytest.mark.parametrize("saved", [{}, {"gfx_strict": False}, {"gfx_strict": True}])
+def test_a_list_is_kept_default_order_lets_the_server_choose(saved):
+    """Two ways only (the owner, 2026-12-02: "once specified, no fallback"): a list of your own
+    is kept, whatever an earlier version saved as "use what it sends"; Default order (and the
+    older Off) names nothing to keep."""
     from rdp_kit_client import app
-    base = {**app.FIELDS, "host": "h", "gfx_strict": True}
-    assert app.codec_list.STRICT_ARG not in app.build_args(base, "")  # Automatic: nothing named
+    assert "gfx_strict" not in app.FIELDS  # no setting to swap the list for another codec
+    base = {**app.FIELDS, "host": "h", **saved}
+    assert app.codec_list.STRICT_ARG not in app.build_args(base, "")  # Default order
     assert app.codec_list.STRICT_ARG in app.build_args({**base, "gfx": "HEVC:i444:10"}, "")
     assert app.codec_list.STRICT_ARG not in app.build_args({**base, "gfx": "off"}, "")
+    assert not any(a.startswith("-gfx-codec-strict") for a in
+                   app.build_args({**base, "gfx": "AV1:i444"}, ""))
+
+
+def test_the_display_tab_has_no_fallback_choice(make_ui):
+    """The old "If the server sends none of these: use what it sends / disconnect" is gone; one
+    note under the list says what a change does."""
+    from tkinter import ttk
+    ui = make_ui()
+    texts = {str(w.cget("text")) for w in widgets(ui) if isinstance(w, (ttk.Label,
+                                                                       ttk.Radiobutton))}
+    assert not {t for t in texts if "use what it sends" in t or "none of these" in t}
+    assert ("Change any row and the client insists on your list; Default order lets the "
+            "server choose.") in texts
 
 
 def test_list_and_pick_monitors(make_ui, fake_client, monkeypatch):
@@ -756,7 +775,7 @@ def test_strict_and_hevc_bits_reach_the_client_unless_it_is_too_old(make_ui, fak
     if old:
         monkeypatch.setenv("FAKE_NO_STRICT", "1")
     ui = make_ui()
-    v = {"host": "rdp.example.com", "gfx": "HEVC:i444:10,AV1:i444", "gfx_strict": True}
+    v = {"host": "rdp.example.com", "gfx": "HEVC:i444:10,AV1:i444"}
     assert ui._launch("demo", v, "s3cret!") is True
     pump(ui, fake_client.exists)
     stdin = json.loads(fake_client.read_text(encoding="utf-8"))["stdin"].splitlines()

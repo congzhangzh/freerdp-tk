@@ -453,12 +453,8 @@ TEXTS = {
             "Planar、ClearCodec 和未压缩：始终可用，用于其他格式不处理的内容",
         "Default order":
             "默认顺序",
-        "If the server sends none of these:":
-            "如果服务器不发这些：",
-        "use what it sends (default)":
-            "用它发的（默认）",
-        "disconnect":
-            "断开连接",
+                "Change any row and the client insists on your list; Default order lets the server choose.":
+            "改动任意一行，客户端就坚持用你的列表；“默认顺序”让服务器选择。",
         "The client offers the ticked codecs in this order; the server picks the first it can send. 4:4:4 keeps coloured text sharp; 10-bit gives smoother gradients.":
             "客户端按这个顺序提供勾选的编解码器，服务器选第一个它能发的。4:4:4 让彩色文字清晰；10 位让渐变更平滑。",
         "Automatic: the client's default order. Change any row to make the list your own.":
@@ -778,12 +774,8 @@ TEXTS = {
             "Planar、ClearCodec、非圧縮：常に有効で、ほかのコーデックが扱わない部分に使われます",
         "Default order":
             "既定の順序",
-        "If the server sends none of these:":
-            "サーバーがこのどれも送らない場合：",
-        "use what it sends (default)":
-            "送られたものを使う(既定)",
-        "disconnect":
-            "切断する",
+        "Change any row and the client insists on your list; Default order lets the server choose.":
+            "どれか一行を変えると、クライアントはあなたのリストを譲りません。「既定の順序」ならサーバーが選びます。",
         "The client offers the ticked codecs in this order; the server picks the first it can send. 4:4:4 keeps coloured text sharp; 10-bit gives smoother gradients.":
             "クライアントは、チェックしたコーデックをこの順番で示し、サーバーは送れる最初のものを選びます。4:4:4 は色付きの文字をくっきりさせ、10 ビットはグラデーションをなめらかにします。",
         "Automatic: the client's default order. Change any row to make the list your own.":
@@ -1104,12 +1096,8 @@ TEXTS = {
             "Planar, ClearCodec et non compressé : toujours présents, pour ce que les autres laissent",
         "Default order":
             "Ordre par défaut",
-        "If the server sends none of these:":
-            "Si le serveur n'envoie aucun de ceux-ci :",
-        "use what it sends (default)":
-            "utiliser ce qu'il envoie (par défaut)",
-        "disconnect":
-            "se déconnecter",
+        "Change any row and the client insists on your list; Default order lets the server choose.":
+            "Modifiez une ligne et le client s'en tient à votre liste ; « Ordre par défaut » laisse le serveur choisir.",
         "The client offers the ticked codecs in this order; the server picks the first it can send. 4:4:4 keeps coloured text sharp; 10-bit gives smoother gradients.":
             "Le client propose les codecs cochés dans cet ordre ; le serveur prend le premier qu'il peut envoyer. Le 4:4:4 garde le texte en couleur net ; le 10 bits donne des dégradés plus doux.",
         "Automatic: the client's default order. Change any row to make the list your own.":
