@@ -28,9 +28,13 @@ class FakeUsbipd:
     USBIPD_LIMIT_HINT = "Disable-NetFirewallRule -DisplayName usbipd"
 
     def __init__(self, installed=False, install_ok=True, bind=(0, ""), limit=(0, ""),
-                 rule_on=True):
+                 rule_on=True, wsl=False):
         self.installed, self.install_ok, self.bind, self.limit = installed, install_ok, bind, limit
+        self.wsl = wsl
         self.state, self.rule_on, self.ran = "Not shared", rule_on, []
+
+    def wsl_installed(self):
+        return self.wsl
 
     def usbipd_exe(self):
         return r"C:\Program Files\usbipd-win\usbipd.exe" if self.installed else None
@@ -75,10 +79,11 @@ def windows_ui(make_ui, fake_client, monkeypatch):
         if usbip:
             monkeypatch.setenv("FAKE_USBIP", "1")
         monkeypatch.setattr(app.usbdev, "list_devices", lambda: [dict(DEVICE)])
-        asked, told = [], []
+        asked, told, notes = [], [], []
 
-        def ask_choice(root, text, yes, no):
+        def ask_choice(root, text, yes, no, note="", default_no=False):
             asked.append((text, yes, no))
+            notes.append((note, default_no))
             return answers.pop(0)
 
         monkeypatch.setattr(app, "ask_choice", ask_choice)
@@ -91,7 +96,7 @@ def windows_ui(make_ui, fake_client, monkeypatch):
         ui._usb_refresh()
         client = ui._resolve_client(ui.vars["client"].get())
         pump(ui, lambda: client in ui.buildconfigs)
-        return SimpleNamespace(ui=ui, asked=asked, told=told, fake=fake)
+        return SimpleNamespace(ui=ui, asked=asked, told=told, fake=fake, notes=notes)
 
     return make
 
@@ -213,3 +218,35 @@ def test_a_step_that_raises_is_said_and_frees_the_next(windows_ui):
     tick(w.ui)
     settle(w)
     assert [a[1] for a in w.asked].count("Share") == 2
+
+
+@pytest.mark.parametrize("wsl", [False, True])
+def test_the_firewall_question_warns_about_wsl_only_with_wsl(windows_ui, wsl):
+    """1c with a WSL distribution: the PO's line above the buttons, and [Leave as is] the
+    default (Return keeps the rule); without WSL neither."""
+    w = windows_ui(FakeUsbipd(installed=True, wsl=wsl), [False])
+    w.ui.usbipd_firewall = True
+    w.ui._usbipd_limit_offer()
+    settle(w)
+    note, default_no = w.notes[0]
+    assert default_no is wsl
+    assert note == ("You have WSL: limiting usbipd-win to this computer stops `usbipd attach "
+                    "--wsl` from working. If you share devices with WSL, leave it as is."
+                    if wsl else "")
+    assert w.fake.ran == []
+
+
+def test_the_list_follows_devices_plugged_in_or_out(windows_ui, monkeypatch):
+    """Hot-plug: a device plugged in shows up without Refresh, and goes when unplugged."""
+    from rdp_kit_client import app
+    monkeypatch.setattr(app, "USB_WATCH_MS", 50)
+    w = windows_ui(FakeUsbipd(installed=True), [])
+    plugged = [dict(DEVICE)]
+    monkeypatch.setattr(app.usbdev, "list_devices", lambda: [dict(d) for d in plugged])
+    w.ui._usb_watch()
+    stick = {"id": "0781:5581", "name": "Ultra", "kind": "storage", "winusb": False}
+    plugged.append(stick)
+    pump(w.ui, lambda: [d["id"] for d in w.ui.usb_devices] == ["0403:6001", "0781:5581"])
+    plugged.pop(0)
+    pump(w.ui, lambda: [d["id"] for d in w.ui.usb_devices] == ["0781:5581"])
+    assert "USB devices: a device was plugged in or out, the list follows" in log_text(w.ui)
