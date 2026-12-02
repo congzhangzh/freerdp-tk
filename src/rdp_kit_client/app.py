@@ -1812,14 +1812,14 @@ class App(ttk.Frame):
                            (tr("Before / after"), self._hooks_tab),
                            (tr("Advanced"), self._advanced_tab)):
             frame = tab(self.tabs)
-            self.tabs.add(frame, text=title)
+            self.tabs.add(frame.tab_page, text=title)
             self.tab_titles[frame] = title
         # the GPU list asks the client ahead, in the background, once Display shows
         self.tabs.bind("<<NotebookTabChanged>>", lambda _: self.tabs.select() == str(
-            self.gpu_box.master) and self._fill_gpus(background=True), add="+")
+            self.gpu_box.master.tab_page) and self._fill_gpus(background=True), add="+")
         # and the UDP box its client's build, once Advanced shows
         self.tabs.bind("<<NotebookTabChanged>>", lambda _: self.tabs.select() == str(
-            self.udp_box.master) and self._udp_state(background=True), add="+")
+            self.udp_box.master.tab_page) and self._udp_state(background=True), add="+")
         # and, once the window is built, on every platform: the client's build (/buildconfig,
         # on another thread); the preview's camera and /usb, the UDP box and the USB list follow
         # its answer (Windows has no USB section, whose refresh asks it on Linux and macOS)
@@ -1880,8 +1880,62 @@ class App(ttk.Frame):
         self.root.bind("<Return>", lambda _: self._connect())
 
     def _grid(self, parent) -> ttk.Frame:
-        frame = ttk.Frame(parent, padding=8)
+        """A tab's form, in a page (frame.tab_page, what the notebook shows) that scrolls when
+        the form is taller than the window: the Display tab with the codec list needs about
+        790 pixels, more than a window on a 13-inch Mac shows (20261201.4 cut its bottom half
+        off). The page asks for the form's height up to 60 % of the screen, the window can be
+        made taller, and the scroll bar shows only while some rows are out of sight."""
+        page = ttk.Frame(parent)
+        page.rowconfigure(0, weight=1)
+        page.columnconfigure(0, weight=1)
+        background = ttk.Style(page).lookup("TFrame", "background") or None
+        canvas = tk.Canvas(page, highlightthickness=0, borderwidth=0, background=background)
+        bar = ttk.Scrollbar(page, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=bar.set)
+        canvas.grid(row=0, column=0, sticky="nsew")
+        frame = ttk.Frame(canvas, padding=8)
         frame.columnconfigure(1, weight=1)
+        item = canvas.create_window(0, 0, window=frame, anchor="nw")
+
+        def scrolls() -> bool:
+            return frame.winfo_reqheight() > canvas.winfo_height() > 1
+
+        def fit(_=None):
+            need = frame.winfo_reqheight()
+            canvas.configure(scrollregion=(0, 0, frame.winfo_reqwidth(), need),
+                             width=frame.winfo_reqwidth(),
+                             height=min(need, int(page.winfo_screenheight() * 0.6)))
+            if scrolls():
+                bar.grid(row=0, column=1, sticky="ns")
+            else:
+                bar.grid_remove()
+                canvas.yview_moveto(0)
+
+        def resized(event):
+            canvas.itemconfigure(item, width=event.width)
+            fit()
+
+        def wheel(event):
+            if not scrolls():
+                return
+            if event.num in (4, 5):  # X11
+                step = -1 if event.num == 4 else 1
+            else:  # Windows (120 a notch) and macOS (a few a notch)
+                step = -1 if event.delta > 0 else 1
+            canvas.yview_scroll(step, "units")
+
+        def hover(inside: bool):
+            for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                if inside:
+                    page.bind_all(sequence, wheel)
+                else:
+                    page.unbind_all(sequence)
+
+        frame.bind("<Configure>", fit)
+        canvas.bind("<Configure>", resized)
+        page.bind("<Enter>", lambda _: hover(True))
+        page.bind("<Leave>", lambda _: hover(False))
+        frame.tab_page = page
         return frame
 
     def _row(self, frame, row, label, widget, *keys):
@@ -3087,7 +3141,8 @@ class App(ttk.Frame):
             if widget.cget("style") != style:
                 widget.configure(style=style)
         for tab, title in self.tab_titles.items():
-            self.tabs.tab(tab, text=f"{title} *" if any(w.master is tab for w in lit) else title)
+            self.tabs.tab(tab.tab_page,
+                          text=f"{title} *" if any(w.master is tab for w in lit) else title)
         for i, name in enumerate(self.visible):
             dirty = changed and name == self.current
             self.saved_list.itemconfigure(i, foreground=CHANGED if dirty else "",

@@ -525,7 +525,7 @@ def test_show_live_stats_is_saved_per_connection(make_ui, fake_client, monkeypat
                and w.cget("text") == "Show live stats")
     type_into(ui, entry_for(ui, ui.name), "lab")
     type_into(ui, entry_for(ui, ui.vars["host"]), "rdp.example.com")
-    ui.tabs.select(box.master)  # the Display tab, as a user would open it
+    ui.tabs.select(box.master.tab_page)  # the Display tab, as a user would open it
     ui.root.update()
     click(ui, box)
     pump(ui, lambda: ui.vars["stats"].get())
@@ -953,7 +953,7 @@ def test_the_camera_is_saved_per_connection(make_ui, fake_client):
     assert ui.vars["camera"].get() is False
     type_into(ui, entry_for(ui, ui.name), "lab")
     type_into(ui, entry_for(ui, ui.vars["host"]), "rdp.example.com")
-    ui.tabs.select(box.master)  # the Devices tab, as a user would open it
+    ui.tabs.select(box.master.tab_page)  # the Devices tab, as a user would open it
     ui.root.update()
     assert "/dvc:rdpecam" not in ui.preview.get("1.0", "end")
     click(ui, box)
@@ -1124,7 +1124,7 @@ def test_the_udp_box_is_saved_per_connection(make_ui, fake_client, monkeypatch):
     assert ui.vars["udp"].get() is False
     type_into(ui, entry_for(ui, ui.name), "lab")
     type_into(ui, entry_for(ui, ui.vars["host"]), "rdp.example.com")
-    ui.tabs.select(box.master)  # Advanced, as a user would open it: the client's build is asked
+    ui.tabs.select(box.master.tab_page)  # Advanced, as a user would open it: the client's build is asked
     pump(ui, lambda: "/multitransport:tcp-only" in ui.preview.get("1.0", "end"))
     assert str(box.cget("state")) == "normal"
     assert ui.udp_note.cget("text").startswith("Can be smoother on Wi-Fi")
@@ -1163,7 +1163,7 @@ def test_the_udp_box_is_disabled_for_a_client_without_udp(make_ui, fake_client):
     with the box ticked; the log says so."""
     ui = make_ui()
     box = udp_box(ui)
-    ui.tabs.select(box.master)
+    ui.tabs.select(box.master.tab_page)
     pump(ui, lambda: str(box.cget("state")) == "disabled")
     assert ui.udp_note.cget("text") == "This client was built without UDP, so it always uses TCP."
     assert ui._launch("demo", {"host": "rdp.example.com", "udp": True}, "s3cret!") is True
@@ -1178,7 +1178,7 @@ def test_udp_is_not_tried_when_the_client_cannot_be_asked(make_ui, fake_client, 
     monkeypatch.setenv("FAKE_NO_BUILDCONFIG", "1")
     ui = make_ui()
     box = udp_box(ui)
-    ui.tabs.select(box.master)
+    ui.tabs.select(box.master.tab_page)
     ui.root.update()
     assert str(box.cget("state")) == "normal"
     assert ui._launch("demo", {"host": "rdp.example.com", "udp": True}, "s3cret!") is True
