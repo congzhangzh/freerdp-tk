@@ -313,3 +313,110 @@ def usbipd_firewall_open() -> bool | None:
         return None
     text = done.stdout.strip()
     return (text != "0") if done.returncode == 0 and text.isdigit() else None
+
+
+# --- usbipd-win set up from RDP Kit Client (W1b option d): each step asked first, then run
+# here; Windows asks for administrator rights itself (UAC), never this program on its own
+USBIPD_WINGET_ID = "dorssel.usbipd-win"  # winget-pkgs: manifests/d/dorssel/usbipd-win
+USBIPD_INSTALL_TIMEOUT = 900  # a download and an MSI, on a slow line
+USBIPD_STEP_TIMEOUT = 120
+# the commands a step's hint shows when it can't be done from here (the user's own terminal)
+USBIPD_INSTALL_HINT = "winget install usbipd"  # usbipd-win's README; no administrator terminal
+USBIPD_LIMIT_HINT = "Disable-NetFirewallRule -DisplayName usbipd"  # PowerShell, administrator
+SEE_MASK_NOCLOSEPROCESS, SEE_MASK_NOASYNC, SEE_MASK_FLAG_NO_UI = 0x40, 0x100, 0x400
+SW_HIDE, WAIT_OBJECT_0, ERROR_CANCELLED = 0, 0, 1223
+
+
+def usbipd_bind_hint(busid: str) -> str:
+    return f"usbipd bind --busid {busid}"
+
+
+class SHELLEXECUTEINFOW(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("fMask", wintypes.ULONG), ("hwnd", wintypes.HWND),
+                ("lpVerb", wintypes.LPCWSTR), ("lpFile", wintypes.LPCWSTR),
+                ("lpParameters", wintypes.LPCWSTR), ("lpDirectory", wintypes.LPCWSTR),
+                ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE),
+                ("lpIDList", ctypes.c_void_p), ("lpClass", wintypes.LPCWSTR),
+                ("hkeyClass", wintypes.HKEY), ("dwHotKey", wintypes.DWORD),
+                ("hIconOrMonitor", wintypes.HANDLE), ("hProcess", wintypes.HANDLE)]
+
+
+def run_elevated(command: str, timeout: float = USBIPD_STEP_TIMEOUT) -> tuple[int | None, str]:
+    """Run a command line as administrator: ShellExecuteEx "runas" of cmd.exe, so Windows shows
+    its UAC prompt, hidden, its output into a file of ours. Returns (exit code, what it said);
+    (None, why) when it did not run: the prompt declined ("cancelled"), or a failure."""
+    out = os.path.join(os.environ.get("TEMP") or os.environ.get("TMP") or ".",
+                       f"rdp-kit-client-usbipd-{os.getpid()}-{uuid.uuid4().hex[:8]}.txt")
+    comspec = os.environ.get("ComSpec") or os.path.join(
+        os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe")
+    info = SHELLEXECUTEINFOW()
+    info.cbSize = ctypes.sizeof(info)
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC
+    info.lpVerb = "runas"
+    info.lpFile = comspec
+    # /s: the outer quotes go, the rest is taken as is (the program's own quotes stay)
+    info.lpParameters = f'/d /s /c "{command} > "{out}" 2>&1"'
+    info.nShow = SW_HIDE
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    shell32.ShellExecuteExW.argtypes = [ctypes.POINTER(SHELLEXECUTEINFOW)]
+    shell32.ShellExecuteExW.restype = wintypes.BOOL
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    if not shell32.ShellExecuteExW(ctypes.byref(info)):
+        error = ctypes.get_last_error()
+        return None, "cancelled" if error == ERROR_CANCELLED else f"ShellExecuteEx error {error}"
+    if not info.hProcess:
+        return None, "no process"
+    try:
+        if kernel32.WaitForSingleObject(info.hProcess, int(timeout * 1000)) != WAIT_OBJECT_0:
+            return None, f"still running after {timeout:g} s"
+        code = wintypes.DWORD()
+        kernel32.GetExitCodeProcess(info.hProcess, ctypes.byref(code))
+    finally:
+        kernel32.CloseHandle(info.hProcess)
+    try:  # the console's OEM code page: what cmd's redirection writes (usbipd says English)
+        with open(out, "rb") as f:
+            said = f.read().decode(f"cp{ctypes.windll.kernel32.GetOEMCP()}", errors="replace")
+        os.remove(out)
+    except (OSError, LookupError):
+        said = ""
+    return code.value, said.strip()
+
+
+def usbipd_install() -> tuple[bool, str]:
+    """winget installs usbipd-win; its installer asks for administrator rights itself (one UAC
+    prompt). Done when usbipd.exe is there afterwards, whatever winget's exit code (it also
+    fails when the package is already installed). Returns (installed, what winget said)."""
+    winget = shutil.which("winget")
+    if not winget:
+        return False, "winget is not on this computer"
+    try:
+        done = subprocess.run(
+            [winget, "install", "--id", USBIPD_WINGET_ID, "--exact", "--silent",
+             "--accept-package-agreements", "--accept-source-agreements",
+             "--disable-interactivity"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=USBIPD_INSTALL_TIMEOUT, creationflags=subprocess.CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError) as e:
+        return usbipd_exe() is not None, str(e)
+    said = "\n".join(line for line in (done.stdout + done.stderr).splitlines()
+                     if line.strip() and not set(line.strip()) <= set("-\\|/ █▒"))
+    return usbipd_exe() is not None, f"exit {done.returncode}: {said[-1500:]}"
+
+
+def usbipd_bind(busid: str) -> tuple[int | None, str]:
+    """Share one device: a plain `usbipd bind` keeps its own driver (only --force swaps it);
+    usbipd-win keeps it shared across reboots."""
+    exe = usbipd_exe()
+    if not exe:
+        return None, "usbipd-win is not installed"
+    return run_elevated(f'"{exe}" bind --busid {busid}')
+
+
+def usbipd_limit() -> tuple[int | None, str]:
+    """Limit usbipd-win to this computer: its installer's firewall rule ("usbipd", TCP 3240 for
+    the local subnets) off. Our client dials 127.0.0.1, which Windows' firewall does not filter."""
+    return run_elevated("powershell -NoProfile -NonInteractive -Command " + USBIPD_LIMIT_HINT)

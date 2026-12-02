@@ -1125,6 +1125,36 @@ def pick_monitors(root: tk.Tk, monitors: list[dict], chosen: list[str],
     return answer[0] if answer else None
 
 
+def ask_choice(root: tk.Tk, text: str, yes: str, no: str) -> bool:
+    """A question whose two buttons say what they do ([Install] [Not now]); True for yes.
+    Escape or closing the window is no."""
+    top = tk.Toplevel(root)
+    top.title(NAME)
+    top.transient(root)
+    top.resizable(False, False)
+    frame = ttk.Frame(top, padding=12)
+    frame.pack(fill="both", expand=True)
+    ttk.Label(frame, text=text, wraplength=440, justify="left").pack(anchor="w")
+    answer = []
+
+    def pick(value: bool):
+        answer.append(value)
+        top.destroy()
+
+    buttons = ttk.Frame(frame)
+    buttons.pack(fill="x", pady=(12, 0))
+    ttk.Button(buttons, text=no, command=lambda: pick(False)).pack(side="right")
+    first = ttk.Button(buttons, text=yes, command=lambda: pick(True))
+    first.pack(side="right", padx=4)
+    first.focus_set()
+    top.bind("<Return>", lambda _: pick(True))
+    top.bind("<Escape>", lambda _: pick(False))
+    top.wait_visibility()
+    top.grab_set()
+    top.wait_window()
+    return bool(answer and answer[0])
+
+
 def use_glyphs(root: tk.Tk) -> bool:
     """Plain ASCII glyphs when Tk draws with X core fonts; True when it does."""
     try:
@@ -1504,6 +1534,14 @@ def ask_unsaved(root: tk.Tk, question: str, changed: list[str]) -> str | None:
     return answer[0] if answer else None
 
 
+def usbipd_listing_now() -> str | None:
+    """`usbipd list`, from any thread (Windows only; None elsewhere or without usbipd-win)."""
+    if not IS_WIN:
+        return None
+    from rdp_kit_client import usb_windows
+    return usb_windows.usbipd_listing()
+
+
 class Session:
     """One connection, run from start to end by its own thread.
 
@@ -1534,6 +1572,9 @@ class Session:
         self.hidpi: dict[str, tuple[str, str]] = {}  # display id -> (mode, the rest), as said
         self.no_server_rows = False  # live stats, but the client has no +astats
         self.no_camera = False  # the camera ticked, but the client has no camera channel
+        # Windows: the devices lent through usbipd-win, (id, name); the log says when each is
+        # back on this computer after the session
+        self.usbip_lent: list[tuple[str, str]] = []
         threading.Thread(target=self._run, daemon=True).start()
 
     def say(self, text: str):
@@ -1671,6 +1712,22 @@ class Session:
         self.say(f"exited with code {self.code}")
         if self.code == SILENT_EXIT and not said:
             self.say(SILENT_EXIT_NOTE)
+        if self.usbip_lent:
+            self._usbip_back()
+
+    def _usbip_back(self):
+        """After the session: each device lent through usbipd-win, back on this computer
+        (usbipd-win shares it again, for the next session) or what usbipd-win says of it."""
+        listing = usbipd_listing_now()
+        if listing is None:
+            return
+        states = usbdev.parse_usbipd_list(listing)
+        for device, name in self.usbip_lent:
+            state = states.get(device, {}).get("usbipd")
+            if state == "shared":
+                self.say(tr("{device} is back on this PC.", device=name))
+            else:
+                self.say(f"USB: {name} ({device}): usbipd-win says {state or 'not connected'}")
 
     def _after(self):
         command = expand(self.v["post"].strip(), self.shell_values)
@@ -2482,6 +2539,8 @@ class App(ttk.Frame):
             self.usbipd_note.grid(row=row + 6, column=0, columnspan=2, sticky="w")
         self.usbipd_listed = False  # whether usbipd-win answered `usbipd list` (Windows)
         self.usbipd_firewall = None  # its firewall rule on: True / False / None (unknown)
+        self.usbipd_busy = False  # a step of ours (install, share, limit) is under way
+        self.usbipd_declined = False  # "Not now" to the install, in this window
         self.vars["usb"].trace_add("write", lambda *_: self._usb_show())
         self.usb_devices = []
         self._usb_refresh()
@@ -2505,7 +2564,7 @@ class App(ttk.Frame):
     def _usbipd_refresh(self):
         """Windows: what usbipd-win says of each device (shared, in use, not shared), when it is
         installed; its firewall rule is asked once, on another thread (PowerShell is slow)."""
-        from rdp_kit_client import usb_windows
+        usb_windows = self._usbipd_tools()
         try:
             listing = usb_windows.usbipd_listing()
         except Exception as e:  # noqa: BLE001 (a broken install must not stop the list)
@@ -2515,10 +2574,10 @@ class App(ttk.Frame):
         self.usb_devices = usbdev.with_usbipd(
             self.usb_devices, usbdev.parse_usbipd_list(listing) if listing is not None else None)
         if self.usbipd_listed and self.usbipd_firewall is None:
-            def ask():
-                open_ = usb_windows.usbipd_firewall_open()
-                self.after(0, lambda: self.winfo_exists() and self._usbipd_firewall(open_))
-            threading.Thread(target=ask, daemon=True).start()
+            # never Tk from that thread: it only keeps the answer, the Tk thread looks for it
+            self.usbipd_firewall = False  # asked once
+            self._usbipd_work(usb_windows.usbipd_firewall_open, self._usbipd_firewall,
+                              busy=False)
 
     def _usbipd_firewall(self, open_: bool | None):
         self.usbipd_firewall = open_
@@ -2590,6 +2649,145 @@ class App(ttk.Frame):
         if on:
             ids.append(device)
         self.vars["usb"].set(",".join(ids))
+        if on:
+            self._usbipd_offer(device)
+
+    # ---- usbipd-win, set up from here (W1b option d; Windows) -----------------------------
+    # Ticking a device offers the next step it needs, each asked first in the PO's words:
+    # install usbipd-win (1a), limit it to this computer (1c, offered once), share the device
+    # (1b). Windows asks for administrator rights itself. A step that can't be done here says
+    # the exact command to run instead (1d). Only for a client with the usbip backend.
+
+    def _usbipd_tools(self):
+        from rdp_kit_client import usb_windows
+        return usb_windows
+
+    def _usbipd_ready(self) -> bool:
+        client = self._resolve_client(self.vars["client"].get())
+        return IS_WIN and bool(client) and self._has_usbip(client) is True
+
+    def _usbipd_offer(self, device: str):
+        """The step the ticked device needs next, if any; one step at a time."""
+        if self.usbipd_busy or not self._usbipd_ready():
+            return
+        d = next((x for x in self.usb_devices if x["id"] == device), None)
+        if d is None:
+            return
+        tools = self._usbipd_tools()
+        if not self.usbipd_listed:
+            if tools.usbipd_exe() is None and not self.usbipd_declined:
+                if ask_choice(self.root, tr(
+                        "To share USB devices without changing their drivers, RDP Kit Client "
+                        "uses usbipd-win, a free Windows service. It isn't installed yet. "
+                        "Install it now? Windows will ask for administrator rights."),
+                        tr("Install"), tr("Not now")):
+                    self._usbipd_install(device)
+                else:
+                    self.usbipd_declined = True  # asked once per window
+            return
+        if d.get("usbipd") == "not shared" and d.get("busid"):
+            self._usbipd_share(d)
+
+    def _usbipd_work(self, work, then, busy: bool = True):
+        """work() on another thread (a step waits on winget or the UAC prompt, a question on
+        PowerShell), then then(result) on the Tk thread; the steps (busy) never overlap."""
+        if busy:
+            self.usbipd_busy = True
+        result = []
+        threading.Thread(target=lambda: result.append(work()), daemon=True).start()
+
+        def wait():
+            if not result:
+                self.after(100, wait)
+                return
+            if busy:
+                self.usbipd_busy = False
+            if self.winfo_exists():
+                then(result[0])
+
+        wait()
+
+    def _usbipd_hint(self, step: str, command: str, admin: bool = True):
+        """1d: the step could not be done from here; the exact command to run instead (the
+        message box text can be copied with Ctrl+C on Windows; the log has it too)."""
+        self._log(f"USB: usbipd-win: run this instead: {command}")
+        messagebox.showinfo(NAME, tr(
+            "Couldn't {step} automatically. Run this in a terminal opened as administrator, "
+            "then try again: {command}", step=step, command=command) if admin else tr(
+            "Couldn't {step} automatically. Run this in a terminal, then try again: {command}",
+            step=step, command=command), parent=self.root)
+
+    def _usbipd_install(self, device: str):
+        tools = self._usbipd_tools()
+        self._log("USB: installing usbipd-win (winget)...")
+
+        def done(result):
+            installed, said = result
+            self._log(f"USB: usbipd-win {'installed' if installed else 'not installed'}: {said}")
+            if not installed:
+                self._usbipd_hint(tr("install usbipd-win"), tools.USBIPD_INSTALL_HINT,
+                                  admin=False)
+                return
+            self.usbipd_firewall = False  # asked just below, not by the refresh as well
+            self._usb_refresh()
+
+            def asked(open_):  # its installer has just added its rule: 1c, then 1b
+                self._usbipd_firewall(open_)
+                self._usbipd_limit_offer(lambda: self._usbipd_offer(device))
+
+            self._usbipd_work(tools.usbipd_firewall_open, asked)
+
+        self._usbipd_work(tools.usbipd_install, done)
+
+    def _usbipd_limit_offer(self, then=lambda: None):
+        """1c, offered once (saved), when usbipd-win's firewall rule is on; then then()."""
+        if not self.usbipd_firewall or self.settings.get("usbipd_limit_asked"):
+            then()
+            return
+        self.settings["usbipd_limit_asked"] = True
+        self._write_settings()
+        if not ask_choice(self.root, tr(
+                "usbipd-win lets other computers on your local network reach the devices you "
+                "share (network port 3240). RDP Kit Client only needs this computer. Limit it to "
+                "this computer? Windows will ask for administrator rights."),
+                tr("Limit to this computer"), tr("Leave as is")):
+            then()
+            return
+        tools = self._usbipd_tools()
+
+        def done(result):
+            code, said = result
+            self._log(f"USB: usbipd-win's firewall rule off: exit {code}: {said}")
+            if code == 0:
+                self._usbipd_firewall(False)
+            elif said != "cancelled":
+                self._usbipd_hint(tr("limit usbipd-win to this computer"),
+                                  tools.USBIPD_LIMIT_HINT)
+            then()
+
+        self._usbipd_work(tools.usbipd_limit, done)
+
+    def _usbipd_share(self, d: dict):
+        """1b: share the device (once: usbipd-win keeps it shared)."""
+        name = d["name"] or tr("Unknown device")
+        if not ask_choice(self.root, tr(
+                "Share {device} with the remote computer? It keeps its own Windows driver. "
+                "While the remote computer uses it, programs on this PC can't. Windows will ask "
+                "for administrator rights once.", device=name), tr("Share"), tr("Cancel")):
+            return
+        tools = self._usbipd_tools()
+
+        def done(result):
+            code, said = result
+            self._log(f"USB: usbipd bind --busid {d['busid']} ({d['id']}): exit {code}: {said}")
+            if code == 0:
+                self._usb_refresh()
+                self._usbipd_limit_offer()  # usbipd-win installed by hand: asked here, once
+            elif said != "cancelled":
+                self._usbipd_hint(tr("share {device}", device=name),
+                                  tools.usbipd_bind_hint(d["busid"]))
+
+        self._usbipd_work(lambda: tools.usbipd_bind(d["busid"]), done)
 
     def _advanced_tab(self, parent):
         f = self._grid(parent)
@@ -3020,6 +3218,9 @@ class App(ttk.Frame):
         stdin = "".join(a + "\n" for a in args)
         session = Session(name, v, values, [client, "/args-from:stdin"], stdin, notes,
                           self.output)
+        if usbip:
+            names = {d["id"]: d["name"] or d["id"] for d in getattr(self, "usb_devices", [])}
+            session.usbip_lent = [(i, names.get(i, i)) for i in usbip]
         self.sessions.append(session)
         self.running_list.insert("end", session.label)
         if v["camera"] and not camera:  # asked for, but this client cannot share one
