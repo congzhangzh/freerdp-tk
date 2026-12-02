@@ -259,6 +259,7 @@ CAMERA_BUILT = "CHANNEL_RDPECAM_CLIENT=ON"
 # USB devices (MS-RDPEUSB, FreeRDP's urbdrc): the ticked ones go as /usb:id:<vid>:<pid>#...;
 # a client has the channel when its /buildconfig lists it. Nothing is ticked by default.
 USB_BUILT = "CHANNEL_URBDRC_CLIENT=ON"
+USB_WATCH_MS = 3000  # how often the USB list looks for devices plugged in or out
 # urbdrc's usbip backend (/usb:sys:usbip): on Windows, a device usbipd-win shares goes through it
 # (no Zadig); the client has it when its /buildconfig lists this
 USBIP_BUILT = "WITH_URBDRC_USBIP=ON"
@@ -1125,9 +1126,11 @@ def pick_monitors(root: tk.Tk, monitors: list[dict], chosen: list[str],
     return answer[0] if answer else None
 
 
-def ask_choice(root: tk.Tk, text: str, yes: str, no: str) -> bool:
+def ask_choice(root: tk.Tk, text: str, yes: str, no: str, note: str = "",
+               default_no: bool = False) -> bool:
     """A question whose two buttons say what they do ([Install] [Not now]); True for yes.
-    Escape or closing the window is no."""
+    note: a line above the buttons; default_no: Return answers no (else yes). Escape or
+    closing the window is no."""
     top = tk.Toplevel(root)
     top.title(NAME)
     top.transient(root)
@@ -1135,6 +1138,8 @@ def ask_choice(root: tk.Tk, text: str, yes: str, no: str) -> bool:
     frame = ttk.Frame(top, padding=12)
     frame.pack(fill="both", expand=True)
     ttk.Label(frame, text=text, wraplength=440, justify="left").pack(anchor="w")
+    if note:
+        ttk.Label(frame, text=note, wraplength=440, justify="left").pack(anchor="w", pady=(8, 0))
     answer = []
 
     def pick(value: bool):
@@ -1143,11 +1148,12 @@ def ask_choice(root: tk.Tk, text: str, yes: str, no: str) -> bool:
 
     buttons = ttk.Frame(frame)
     buttons.pack(fill="x", pady=(12, 0))
-    ttk.Button(buttons, text=no, command=lambda: pick(False)).pack(side="right")
+    second = ttk.Button(buttons, text=no, command=lambda: pick(False))
+    second.pack(side="right")
     first = ttk.Button(buttons, text=yes, command=lambda: pick(True))
     first.pack(side="right", padx=4)
-    first.focus_set()
-    top.bind("<Return>", lambda _: pick(True))
+    (second if default_no else first).focus_set()
+    top.bind("<Return>", lambda _: pick(not default_no))
     top.bind("<Escape>", lambda _: pick(False))
     top.wait_visibility()
     top.grab_set()
@@ -2536,9 +2542,9 @@ class App(ttk.Frame):
         ttk.Label(f, text=tr("Keyboards, mice, hubs and the startup disk are not listed."),
                   foreground="gray").grid(row=row + 4, column=0, columnspan=2, sticky="w")
         if sys.platform == "darwin":
-            ttk.Label(f, text=tr("On a Mac, a device that macOS uses itself (a USB stick, for "
-                                 "example) can be shared only by running the connection as "
-                                 "administrator; RDP Kit Client asks first."),
+            ttk.Label(f, text=tr("On a Mac, a device macOS uses itself (a USB stick, for example) "
+                                 "can be shared only when the connection runs as administrator. "
+                                 "RDP Kit Client asks you first."),
                       foreground="gray", wraplength=460, justify="left").grid(
                 row=row + 5, column=0, columnspan=2, sticky="w")
         if sys.platform == "win32":
@@ -2558,6 +2564,24 @@ class App(ttk.Frame):
         self.vars["usb"].trace_add("write", lambda *_: self._usb_show())
         self.usb_devices = []
         self._usb_refresh()
+        self.after(USB_WATCH_MS, self._usb_watch)
+
+    def _usb_watch(self):
+        """Hot-plug: every few seconds the devices are listed again, on another thread (macOS's
+        system_profiler takes a second); when another device is there, or one is gone, the list
+        is refreshed (Refresh stays, for a change the ids don't show). Not while a usbipd-win
+        step runs: that step refreshes the list itself."""
+        if not self.winfo_exists():
+            return
+
+        def listed(devices):
+            if devices is not None and not self.usbipd_busy and \
+                    sorted(d["id"] for d in devices) != sorted(d["id"] for d in self.usb_devices):
+                self._log("USB devices: a device was plugged in or out, the list follows")
+                self._usb_refresh()
+            self.after(USB_WATCH_MS, self._usb_watch)
+
+        self._off_thread(usbdev.list_devices, listed, busy=False)
 
     def _usb_refresh(self):
         """Look at the devices again (they are plugged in and out)."""
@@ -2590,7 +2614,7 @@ class App(ttk.Frame):
         if self.usbipd_listed and self.usbipd_firewall is None:
             # never Tk from that thread: it only keeps the answer, the Tk thread looks for it
             self.usbipd_firewall = False  # asked once
-            self._usbipd_work(usb_windows.usbipd_firewall_open, self._usbipd_firewall,
+            self._off_thread(usb_windows.usbipd_firewall_open, self._usbipd_firewall,
                               busy=False)
 
     def _usbipd_firewall(self, open_: bool | None):
@@ -2702,7 +2726,7 @@ class App(ttk.Frame):
         if d.get("usbipd") == "not shared" and d.get("busid"):
             self._usbipd_share(d)
 
-    def _usbipd_work(self, work, then, busy: bool = True):
+    def _off_thread(self, work, then, busy: bool = True):
         """work() on another thread (a step waits on winget or the UAC prompt, a question on
         PowerShell), then then(result) on the Tk thread; the steps (busy) never overlap. A
         step that raises gives (None, what it raised): never a step left busy for good."""
@@ -2757,9 +2781,9 @@ class App(ttk.Frame):
                 self._usbipd_firewall(open_)
                 self._usbipd_limit_offer(lambda: self._usbipd_offer(device))
 
-            self._usbipd_work(tools.usbipd_firewall_open, asked)
+            self._off_thread(tools.usbipd_firewall_open, asked)
 
-        self._usbipd_work(tools.usbipd_install, done)
+        self._off_thread(tools.usbipd_install, done)
 
     def _usbipd_limit_offer(self, then=lambda: None):
         """1c, offered once (saved), when usbipd-win's firewall rule is on; then then()."""
@@ -2768,14 +2792,18 @@ class App(ttk.Frame):
             return
         self.settings["usbipd_limit_asked"] = True
         self._write_settings()
+        tools = self._usbipd_tools()
+        wsl = tools.wsl_installed()
         if not ask_choice(self.root, tr(
                 "usbipd-win lets other computers on your local network reach the devices you "
                 "share (network port 3240). RDP Kit Client only needs this computer. Limit it to "
                 "this computer? Windows will ask for administrator rights."),
-                tr("Limit to this computer"), tr("Leave as is")):
+                tr("Limit to this computer"), tr("Leave as is"), note=tr(
+                    "You have WSL: limiting usbipd-win to this computer stops `usbipd attach "
+                    "--wsl` from working. If you share devices with WSL, leave it as is.")
+                if wsl else "", default_no=wsl):
             then()
             return
-        tools = self._usbipd_tools()
 
         def done(result):
             code, said = result
@@ -2787,7 +2815,7 @@ class App(ttk.Frame):
                                   tools.USBIPD_LIMIT_HINT)
             then()
 
-        self._usbipd_work(tools.usbipd_limit, done)
+        self._off_thread(tools.usbipd_limit, done)
 
     def _usbipd_share(self, d: dict):
         """1b: share the device (once: usbipd-win keeps it shared)."""
@@ -2809,7 +2837,7 @@ class App(ttk.Frame):
                 self._usbipd_hint(tr("share {device}", device=name),
                                   tools.usbipd_bind_hint(d["busid"]))
 
-        self._usbipd_work(lambda: tools.usbipd_bind(d["busid"]), done)
+        self._off_thread(lambda: tools.usbipd_bind(d["busid"]), done)
 
     def _advanced_tab(self, parent):
         f = self._grid(parent)
@@ -3253,7 +3281,7 @@ class App(ttk.Frame):
                     tr("Run as administrator"), tr("Cancel")):
                 self._log(f"{name}: not connected: not run as administrator ({device})")
                 return False
-            argv, env = self._as_administrator(argv)
+            argv, env = self._as_administrator(argv, device)
             notes.append(f"USB: this connection runs as administrator (sudo) for {device}")
         stdin = "".join(a + "\n" for a in args)
         session = Session(name, v, values, argv, stdin, notes, self.output, env, lent)
@@ -3276,7 +3304,7 @@ class App(ttk.Frame):
                 "20261121.5 or newer", session=session.label))
         return True
 
-    def _as_administrator(self, argv: list[str]) -> tuple[list[str], dict]:
+    def _as_administrator(self, argv: list[str], device: str) -> tuple[list[str], dict]:
         """macOS: argv run as root by sudo, its password asked by a dialog (sudo -A: our
         askpass, macOS's own dialog through osascript; nothing kept). -H: root's own home, so
         no file of root's lands in this user's. Disconnect still works: sudo passes the
@@ -3285,8 +3313,9 @@ class App(ttk.Frame):
         askpass.parent.mkdir(parents=True, exist_ok=True)
         askpass.write_text(MAC_ASKPASS, encoding="utf-8")
         askpass.chmod(0o700)
-        prompt = tr("RDP Kit Client: your password on this Mac, to run the connection as "
-                    "administrator").replace("%", "%%")  # sudo -p expands %u, %h
+        prompt = tr("RDP Kit Client needs your Mac password to run this connection as "
+                    "administrator, so it can share {device}.", device=device).replace(
+            "%", "%%")  # sudo -p expands %u, %h
         return ([SUDO, "-A", "-H", "-p", prompt, "--", *argv],
                 {**os.environ, "SUDO_ASKPASS": str(askpass)})
 

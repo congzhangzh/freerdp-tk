@@ -18,6 +18,7 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
   startup disk, and no disk at all when the startup disk can't be told). Connecting with one ticked asks
   first, then runs that connection as administrator: macOS asks for your password, and the whole client
   runs as root for that session. Not yet tried on a real Mac.
+- USB devices (preview): the list follows devices plugged in or out by itself (Refresh is still there).
 - Under the hood: the bundled client is FreeRDP 20261202.15 (rdp-release-kit 20261202.6).
 
 ## 20261202.6

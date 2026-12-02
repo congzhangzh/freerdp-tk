@@ -420,3 +420,16 @@ def usbipd_limit() -> tuple[int | None, str]:
     """Limit usbipd-win to this computer: its installer's firewall rule ("usbipd", TCP 3240 for
     the local subnets) off. Our client dials 127.0.0.1, which Windows' firewall does not filter."""
     return run_elevated("powershell -NoProfile -NonInteractive -Command " + USBIPD_LIMIT_HINT)
+
+
+def wsl_installed() -> bool:
+    """Whether this user has a WSL distribution (HKCU\\...\\Lxss lists one key per distro):
+    then usbipd-win's firewall rule serves `usbipd attach --wsl`, and limiting it breaks that.
+    wsl.exe alone says nothing: Windows 11 ships it before any WSL is installed."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Lxss") as key:
+            return winreg.QueryInfoKey(key)[0] > 0
+    except OSError:
+        return False

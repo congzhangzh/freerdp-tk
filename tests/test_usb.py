@@ -287,6 +287,7 @@ def test_windows_usbipd_reads_do_not_fail():
     if usb_windows.usbipd_exe() is None:
         assert usb_windows.usbipd_listing() is None
     assert usb_windows.usbipd_firewall_open() in (None, False, True)
+    assert usb_windows.wsl_installed() in (False, True)
 
 
 def test_the_app_lends_through_usbipd_only_on_windows_with_the_backend(monkeypatch):

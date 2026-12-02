@@ -1361,8 +1361,8 @@ def test_mac_a_held_device_runs_the_connection_as_administrator(make_ui, fake_cl
     assert "/usb:id:0781:5581" in sent(fake_client)  # the arguments came through sudo's stdin
     ran = log.read_text(encoding="utf-8").splitlines()
     assert ran[:3] == ["-A", "-H", "-p"]
-    assert ran[3] == ("RDP Kit Client: your password on this Mac, to run the connection as "
-                      "administrator")
+    assert ran[3] == ("RDP Kit Client needs your Mac password to run this connection as "
+                      "administrator, so it can share Ultra.")
     assert ran[4:7] == ["--", ui._resolve_client(ui.vars["client"].get()), "/args-from:stdin"]
     askpass = Path(ran[7].removeprefix("SUDO_ASKPASS="))
     assert askpass.read_text(encoding="utf-8") == app.MAC_ASKPASS
