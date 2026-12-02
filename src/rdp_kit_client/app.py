@@ -2552,11 +2552,6 @@ class App(ttk.Frame):
             ttk.Label(f, text=tr("On Windows, plug a device in before you connect."),
                       foreground="gray", wraplength=460, justify="left").grid(
                 row=row + 5, column=0, columnspan=2, sticky="w")
-            # usbipd-win (W1b): the tip when it isn't installed, the firewall warning when its
-            # rule is on (_usb_show)
-            self.usbipd_note = ttk.Label(f, text="", foreground="gray", wraplength=460,
-                                         justify="left")
-            self.usbipd_note.grid(row=row + 6, column=0, columnspan=2, sticky="w")
         self.usbipd_listed = False  # whether usbipd-win answered `usbipd list` (Windows)
         self.usbipd_firewall = None  # its firewall rule on: True / False / None (unknown)
         self.usbipd_busy = False  # a step of ours (install, share, limit) is under way
@@ -2672,12 +2667,6 @@ class App(ttk.Frame):
             self.usb_state_note.configure(text=tr(
                 "This client was built without USB, so it can't share devices.")
                 if without else "")
-            if getattr(self, "usbipd_note", None) is not None:
-                self.usbipd_note.configure(text=tr(
-                    "Tip: with usbipd-win installed, devices don't need Zadig: see \"USB "
-                    "devices\" in the kit's README.") if not self.usbipd_listed else tr(
-                    "usbipd-win lets other computers on your network take shared devices; turn "
-                    "its firewall rule off (README).") if self.usbipd_firewall else "")
         finally:
             self.usb_showing = False
 
@@ -2723,8 +2712,9 @@ class App(ttk.Frame):
                 else:
                     self.usbipd_declined = True  # asked once per window
             return
-        if d.get("usbipd") == "not shared" and d.get("busid"):
-            self._usbipd_share(d)
+        # 1c first, once (also for usbipd-win and devices shared by hand), then 1b if needed
+        self._usbipd_limit_offer(lambda: d.get("usbipd") == "not shared" and d.get("busid")
+                                 and self._usbipd_share(d))
 
     def _off_thread(self, work, then, busy: bool = True):
         """work() on another thread (a step waits on winget or the UAC prompt, a question on
@@ -2832,7 +2822,6 @@ class App(ttk.Frame):
             self._log(f"USB: usbipd bind --busid {d['busid']} ({d['id']}): exit {code}: {said}")
             if code == 0:
                 self._usb_refresh()
-                self._usbipd_limit_offer()  # usbipd-win installed by hand: asked here, once
             elif said != "cancelled":
                 self._usbipd_hint(tr("share {device}", device=name),
                                   tools.usbipd_bind_hint(d["busid"]))

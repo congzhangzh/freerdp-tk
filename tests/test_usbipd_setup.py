@@ -136,15 +136,15 @@ def test_not_now_is_asked_once(windows_ui):
     assert len(w.asked) == 1 and w.fake.ran == []
 
 
-def test_installed_by_hand_shares_then_asks_the_firewall_once(windows_ui):
-    """usbipd-win installed by the user: the tick offers 1b; after the share, 1c once ("Leave
-    as is" is kept), never again."""
-    w = windows_ui(FakeUsbipd(installed=True), [True, False, True])
+def test_installed_by_hand_asks_the_firewall_once_then_shares(windows_ui):
+    """usbipd-win installed by the user: the tick offers 1c once ("Leave as is" is kept, never
+    asked again), then 1b."""
+    w = windows_ui(FakeUsbipd(installed=True), [False, True, True])
     pump(w.ui, lambda: w.ui.usbipd_firewall is True)  # the refresh asked its rule
     tick(w.ui)
     pump(w.ui, lambda: len(w.asked) == 2 and not w.ui.usbipd_busy)
     assert w.fake.ran == [f"bind {BUSID}"]
-    assert [a[1] for a in w.asked] == ["Share", "Limit to this computer"]
+    assert [a[1] for a in w.asked] == ["Limit to this computer", "Share"]
     w.fake.state = "Not shared"  # unbound by hand: ticked again, only 1b
     w.ui._usb_refresh()
     w.asked.clear()
@@ -159,7 +159,7 @@ def test_installed_by_hand_shares_then_asks_the_firewall_once(windows_ui):
 def test_a_step_that_fails_says_the_command(windows_ui, step):
     """1d: the exact command, in a terminal opened as administrator, except winget's."""
     fake = FakeUsbipd(installed=step != "install", install_ok=False, bind=(1, "Access denied"),
-                      limit=(1, "No MSFT_NetFirewallRule objects found"))
+                      limit=(1, "No MSFT_NetFirewallRule objects found"), rule_on=step != "bind")
     w = windows_ui(fake, [True, True, True])
     if step == "limit":
         w.ui.usbipd_firewall = True
@@ -250,3 +250,15 @@ def test_the_list_follows_devices_plugged_in_or_out(windows_ui, monkeypatch):
     plugged.pop(0)
     pump(w.ui, lambda: [d["id"] for d in w.ui.usb_devices] == ["0781:5581"])
     assert "USB devices: a device was plugged in or out, the list follows" in log_text(w.ui)
+
+
+def test_a_device_shared_by_hand_still_gets_the_firewall_question(windows_ui):
+    """usbipd-win and the device both set up by hand: no share step, but 1c is still offered
+    once on the tick (the README pointer under the list is gone: the tool asks instead)."""
+    fake = FakeUsbipd(installed=True)
+    fake.state = "Shared"
+    w = windows_ui(fake, [True])
+    pump(w.ui, lambda: w.ui.usbipd_firewall is True)
+    tick(w.ui)
+    settle(w)
+    assert [a[1] for a in w.asked] == ["Limit to this computer"] and w.fake.ran == ["limit"]
