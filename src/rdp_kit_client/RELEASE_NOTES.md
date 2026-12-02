@@ -5,8 +5,14 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
+## 20261202.3
+
+- **No fallback:** a list you changed is used exactly as it is, or the session ends with a message saying why; *Default order* lets the server choose. The *If the server sends none of these* choice is gone, and a connection saved with "use what it sends" now keeps to its list.
+- A client whose bundled FreeRDP is older than 20261201.1 can't check this, so it refuses a changed list with a clear message instead of connecting unchecked.
+
 ## 20261202.2
 
+- **Fixed:** on the Mac, asking for HEVC 4:4:4 now really gets 4:4:4 (sharp coloured text), decoded by the Mac's VideoToolbox.
 - Under the hood: the bundled client is FreeRDP 20261202.1 (rdp-release-kit 20261202.1).
 
 ## 20261202.1

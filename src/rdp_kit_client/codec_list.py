@@ -152,15 +152,3 @@ def rows_of(value: str) -> tuple[list[Row], str]:
         return default_rows(), "off"
     rows = parse(value)
     return (rows, "list") if rows is not None else (default_rows(), "other")
-
-
-def without_bits(value: str) -> str:
-    """value with HEVC's bit depth left out (HEVC:i444:10 -> HEVC:i444): for a client older than
-    release-20261201.1, which stops on the token."""
-    out = []
-    for token in value.split(","):
-        parts = token.split(":")
-        if parts[0].lower() == "hevc" and len(parts) == 3 and parts[2] in ("8", "10"):
-            token = ":".join(parts[:2])
-        out.append(token)
-    return ",".join(out)

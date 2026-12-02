@@ -1012,10 +1012,9 @@ def build_args(v: dict, password: str, values: dict | None = None,
         args.append(f"/gfx:{v['gfx']}")
         # a list is kept, never swapped for another codec (the owner, 2026-12-02: "once
         # specified, no fallback"): a FreeRDP newer than 20261202.1 keeps it by itself, the
-        # 20261201.1 to 20261202.1 clients with the switch. Default order names nothing: the
-        # server chooses. gfx_insist is no setting: _launch drops it for a client without it.
-        if v.get("gfx_insist", True):
-            args.append(codec_list.STRICT_ARG)
+        # 20261201.1 to 20261202.1 clients with the switch (_launch refuses an older one).
+        # Default order names nothing: the server chooses.
+        args.append(codec_list.STRICT_ARG)
     args += codec_first_args(v)
     args += hidpi_args(v)
     if v["stats"]:  # the SDL3 client's overlay: codec, frames per second, bandwidth, round trip
@@ -2878,15 +2877,16 @@ class App(ttk.Frame):
             v = {**v, "hidpi": FOLLOW_OS, "hidpi_monitors": ""}
         if (v["gfx"] not in (codec_list.DEFAULT_SETTING, codec_list.OFF_SETTING)
                 and not self._knows(client, codec_list.STRICT_HELP)):
-            # FreeRDP 20261201.1 and newer take both; an older client stops on either (and can't
-            # keep the list)
-            self._log(f"{name}: {client} has no {codec_list.STRICT_HELP} (FreeRDP "
-                      "20261201.1 and newer); connecting without it")
-            v = {**v, "gfx_insist": False}
-            if codec_list.without_bits(v["gfx"]) != v["gfx"]:
-                self._log(f"{name}: {client} does not take HEVC's bit depth (FreeRDP "
-                          "20261201.1 and newer); connecting with HEVC at Automatic")
-                v = {**v, "gfx": codec_list.without_bits(v["gfx"])}
+            # an older client can't keep a list (no /gfx-codec-strict, nor HEVC's bit depth):
+            # refused, never connected without it (the owner, 2026-12-02: "once specified, no
+            # fallback"); Default order names nothing and still connects
+            messagebox.showerror(NAME, tr("{name}: {client} is too old to keep the codec list "
+                                         "you chose (FreeRDP 20261201.1 and newer can), so it "
+                                         "did not connect: a list you choose is never swapped "
+                                         "for another codec. Update the client, or choose "
+                                         "Default order to let the server choose.",
+                                         name=name, client=client))
+            return False
         if asked["no_monitor"]:
             messagebox.showerror(NAME, tr("{name}: this desktop has no monitor right now (its "
                                          "screen is 0x0), so the client has nowhere to show "

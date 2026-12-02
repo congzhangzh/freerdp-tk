@@ -101,8 +101,3 @@ def test_rows_of_says_what_a_value_is(value, kind):
     assert what == kind
     assert len(rows) == len(cl.VIDEO)
 
-
-def test_without_bits_keeps_the_rest():
-    assert cl.without_bits("HEVC:i444:10,AV1:i444,AVC420") == "HEVC:i444,AV1:i444,AVC420"
-    assert cl.without_bits("hevc:i420:8") == "hevc:i420"
-    assert cl.without_bits("AV1:i420,RFX") == "AV1:i420,RFX"

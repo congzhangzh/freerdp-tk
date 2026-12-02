@@ -454,7 +454,9 @@ TEXTS = {
         "Default order":
             "默认顺序",
                 "Change any row and the client insists on your list; Default order lets the server choose.":
-            "改动任意一行，客户端就坚持用你的列表；“默认顺序”让服务器选择。",
+            "改动任意一行，客户端就会坚持用你的列表；“默认顺序”则让服务器来选。",
+        "{name}: {client} is too old to keep the codec list you chose (FreeRDP 20261201.1 and newer can), so it did not connect: a list you choose is never swapped for another codec. Update the client, or choose Default order to let the server choose.":
+            "{name}：{client} 太旧，无法坚持你选的编解码器列表（FreeRDP 20261201.1 及更新版本可以），所以没有连接：你选的列表绝不会被换成别的编解码器。请更新客户端，或选“默认顺序”让服务器选择。",
         "The client offers the ticked codecs in this order; the server picks the first it can send. 4:4:4 keeps coloured text sharp; 10-bit gives smoother gradients.":
             "客户端按这个顺序提供勾选的编解码器，服务器选第一个它能发的。4:4:4 让彩色文字清晰；10 位让渐变更平滑。",
         "Automatic: the client's default order. Change any row to make the list your own.":
@@ -775,7 +777,9 @@ TEXTS = {
         "Default order":
             "既定の順序",
         "Change any row and the client insists on your list; Default order lets the server choose.":
-            "どれか一行を変えると、クライアントはあなたのリストを譲りません。「既定の順序」ならサーバーが選びます。",
+            "どれかの行を変えると、クライアントはあなたのリストどおりにします。「既定の順序」ならサーバーが選びます。",
+        "{name}: {client} is too old to keep the codec list you chose (FreeRDP 20261201.1 and newer can), so it did not connect: a list you choose is never swapped for another codec. Update the client, or choose Default order to let the server choose.":
+            "{name}：{client} は古すぎて、選んだコーデックのリストを守れません（FreeRDP 20261201.1 以降なら守れます）。そのため接続しませんでした。選んだリストが別のコーデックに置き換えられることはありません。クライアントを更新するか、「既定の順序」でサーバーに選ばせてください。",
         "The client offers the ticked codecs in this order; the server picks the first it can send. 4:4:4 keeps coloured text sharp; 10-bit gives smoother gradients.":
             "クライアントは、チェックしたコーデックをこの順番で示し、サーバーは送れる最初のものを選びます。4:4:4 は色付きの文字をくっきりさせ、10 ビットはグラデーションをなめらかにします。",
         "Automatic: the client's default order. Change any row to make the list your own.":
@@ -1097,7 +1101,9 @@ TEXTS = {
         "Default order":
             "Ordre par défaut",
         "Change any row and the client insists on your list; Default order lets the server choose.":
-            "Modifiez une ligne et le client s'en tient à votre liste ; « Ordre par défaut » laisse le serveur choisir.",
+            "Changez une ligne et le client s'en tient à votre liste ; l'ordre par défaut laisse le serveur choisir.",
+        "{name}: {client} is too old to keep the codec list you chose (FreeRDP 20261201.1 and newer can), so it did not connect: a list you choose is never swapped for another codec. Update the client, or choose Default order to let the server choose.":
+            "{name} : {client} est trop ancien pour s'en tenir à la liste de codecs choisie (FreeRDP 20261201.1 et plus récent le peut), il ne s'est donc pas connecté : une liste que vous choisissez n'est jamais remplacée par un autre codec. Mettez le client à jour, ou choisissez « Ordre par défaut » pour laisser le serveur choisir.",
         "The client offers the ticked codecs in this order; the server picks the first it can send. 4:4:4 keeps coloured text sharp; 10-bit gives smoother gradients.":
             "Le client propose les codecs cochés dans cet ordre ; le serveur prend le premier qu'il peut envoyer. Le 4:4:4 garde le texte en couleur net ; le 10 bits donne des dégradés plus doux.",
         "Automatic: the client's default order. Change any row to make the list your own.":

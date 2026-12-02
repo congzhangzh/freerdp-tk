@@ -767,24 +767,31 @@ def test_hidpi_reaches_the_client_unless_it_is_too_old(make_ui, fake_client, mon
 
 
 @pytest.mark.parametrize("old", [False, True])
-def test_strict_and_hevc_bits_reach_the_client_unless_it_is_too_old(make_ui, fake_client,
-                                                                     monkeypatch, old):
-    """+gfx-codec-strict and HEVC:<chroma>:10 came with FreeRDP 20261201.1; an older client
-    would stop on either, so it connects without them (HEVC at Automatic), and the log says
-    so."""
+def test_a_list_needs_a_client_that_keeps_it(make_ui, fake_client, monkeypatch, old):
+    """+gfx-codec-strict and HEVC:<chroma>:10 came with FreeRDP 20261201.1. An older client can't
+    keep a list, so it is refused, never connected without it (the owner, 2026-12-02: "once
+    specified, no fallback"); Default order still connects with it."""
+    from rdp_kit_client import app
+    errors = []
+    monkeypatch.setattr(app.messagebox, "showerror", lambda title, text: errors.append(text))
     if old:
         monkeypatch.setenv("FAKE_NO_STRICT", "1")
     ui = make_ui()
     v = {"host": "rdp.example.com", "gfx": "HEVC:i444:10,AV1:i444"}
-    assert ui._launch("demo", v, "s3cret!") is True
+    assert ui._launch("demo", v, "s3cret!") is (not old)
+    if old:
+        assert not fake_client.exists() and len(errors) == 1
+        assert "is too old to keep the codec list you chose" in errors[0]
+        assert "Default order" in errors[0]
+        # Default order names nothing to keep: it connects
+        assert ui._launch("demo", {**v, "gfx": app.codec_list.DEFAULT_SETTING}, "s3cret!") is True
+        pump(ui, fake_client.exists)
+        return
     pump(ui, fake_client.exists)
     stdin = json.loads(fake_client.read_text(encoding="utf-8"))["stdin"].splitlines()
-    gfx = [a for a in stdin if a.startswith(("/gfx", "+gfx"))]
-    assert gfx == (["/gfx:HEVC:i444,AV1:i444"] if old
-                   else ["/gfx:HEVC:i444:10,AV1:i444", "+gfx-codec-strict"])
-    for said in ("has no /gfx-codec-strict (FreeRDP 20261201.1 and newer); connecting without it",
-                 "does not take HEVC's bit depth (FreeRDP 20261201.1 and newer)"):
-        assert (said in log_text(ui)) is old
+    assert [a for a in stdin if a.startswith(("/gfx", "+gfx", "-gfx"))] == \
+        ["/gfx:HEVC:i444:10,AV1:i444", "+gfx-codec-strict"]
+    assert errors == []
 
 
 @pytest.mark.parametrize("said, shown, note", [
