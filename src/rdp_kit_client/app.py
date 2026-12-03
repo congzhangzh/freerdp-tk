@@ -80,6 +80,35 @@ GFX_CHOICES = ["(default)", "off", "AVC444", "AVC420", "RFX", "progressive", "HE
                "HEVC:i444,AV1", "AV1:i444", "AV1:i420", "AV2:i444", "AV2:i420"]
 CERT_CHOICES = ["tofu", "ignore", "deny"]
 LOG_LEVELS = ["(default)", "OFF", "FATAL", "ERROR", "WARN", "INFO", "DEBUG", "TRACE"]
+# The server's codecs and screens come as INFO lines of FreeRDP's statistics channel
+# (server_memory.py); a quieter Log level still lets that one tag speak at INFO, merged into the
+# user's own /log-filters, where an entry of theirs for the tag wins (the product owner,
+# 2026-12-03: "tools do it")
+QUIET_LEVELS = ("WARN", "ERROR", "FATAL", "OFF")
+MEMORY_LOG_TAG = "com.freerdp.channels.astats.client"
+LOG_FILTERS = "/log-filters:"
+
+
+def memory_log_filters(level: str, extra: list[str]) -> list[str]:
+    """The extra arguments, with the statistics channel's INFO lines kept at a quiet Log
+    level: its filter added to the last /log-filters given (FreeRDP's
+    <tag>:<level>[,<tag>:<level>...]), or one of its own; nothing when the level is not quiet
+    or the user's filters already name the tag."""
+    if level not in QUIET_LEVELS:
+        return extra
+    entry = f"{MEMORY_LOG_TAG}:INFO"
+    given = [i for i, a in enumerate(extra) if a.lower().startswith(LOG_FILTERS)]
+    for i in given:
+        tags = [e.rsplit(":", 1)[0].strip() for e in extra[i][len(LOG_FILTERS):].split(",")]
+        if MEMORY_LOG_TAG in tags:
+            return extra  # theirs wins
+    if not given:
+        return [*extra, LOG_FILTERS + entry]
+    out = list(extra)
+    last = given[-1]
+    value = out[last][len(LOG_FILTERS):].rstrip(",")
+    out[last] = out[last][:len(LOG_FILTERS)] + (f"{value},{entry}" if value else entry)
+    return out
 HIDDEN = "********"
 CHANGED = "#c2410c"  # readable on the light and the dark themes
 # The few characters outside ASCII that the window shows. A Tk built
@@ -1064,7 +1093,7 @@ def build_args(v: dict, password: str, values: dict | None = None,
         shared_folders.with_legacy(shared_folders.parse(v["folders"]), v["drive"]))[0]
     if v["log_level"] != "(default)":
         args.append(f"/log-level:{v['log_level']}")
-    return args + split_extra(expand(v["extra"], values))
+    return args + memory_log_filters(v["log_level"], split_extra(expand(v["extra"], values)))
 
 
 def join_command(argv: list[str]) -> str:

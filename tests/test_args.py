@@ -496,3 +496,41 @@ def test_udp_is_read_from_buildconfig(said, has):
 ])
 def test_the_camera_channel_is_read_from_buildconfig(said, has):
     assert (app.CAMERA_BUILT in said) is has
+
+
+# A quiet Log level still lets the statistics channel's INFO lines through ("server can:",
+# "server screens:"), which the server memory reads (the product owner, 2026-12-03)
+TAG = "com.freerdp.channels.astats.client"
+
+
+@pytest.mark.parametrize("level", ["WARN", "ERROR", "FATAL", "OFF"])
+def test_a_quiet_log_level_keeps_the_server_memory_lines(level):
+    args = build_args({"host": "h", "log_level": level}, "")
+    assert args[-2:] == [f"/log-level:{level}", f"/log-filters:{TAG}:INFO"]
+
+
+@pytest.mark.parametrize("level", ["(default)", "INFO", "DEBUG", "TRACE"])
+def test_other_log_levels_add_no_filter(level):
+    assert not any(a.startswith("/log-filters") for a in build_args(
+        {"host": "h", "log_level": level}, ""))
+
+
+@pytest.mark.parametrize("extra, filters", [
+    # merged into the user's own, once, after their entries
+    ("/log-filters:com.freerdp.core:DEBUG", [f"/log-filters:com.freerdp.core:DEBUG,{TAG}:INFO"]),
+    ("/log-filters:a:WARN,b:ERROR, /scale:140", [f"/log-filters:a:WARN,b:ERROR,{TAG}:INFO"]),
+    # two of theirs: into the last
+    ("/log-filters:a:WARN /log-filters:b:ERROR",
+     ["/log-filters:a:WARN", f"/log-filters:b:ERROR,{TAG}:INFO"]),
+    # their own entry for the tag wins, whatever its level
+    (f"/log-filters:{TAG}:OFF", [f"/log-filters:{TAG}:OFF"]),
+    (f"/log-filters:a:WARN /log-filters:{TAG}:TRACE,b:INFO",
+     ["/log-filters:a:WARN", f"/log-filters:{TAG}:TRACE,b:INFO"]),
+    # an empty value of theirs
+    ("/log-filters:", [f"/log-filters:{TAG}:INFO"]),
+])
+def test_the_filter_merges_with_the_users(extra, filters):
+    args = build_args({"host": "h", "log_level": "WARN", "extra": extra}, "")
+    assert [a for a in args if a.startswith("/log-filters")] == filters
+    if "/scale:140" in extra:
+        assert "/scale:140" in args  # the rest of theirs stays
