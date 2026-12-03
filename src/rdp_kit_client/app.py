@@ -37,6 +37,7 @@ import time
 import tkinter as tk
 import webbrowser
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, font, messagebox, simpledialog, ttk
 
@@ -44,6 +45,7 @@ from rdp_kit_client import __version__, about, codec_list, credentials, i18n
 from rdp_kit_client import folders as shared_folders
 from rdp_kit_client import cameras as camdev
 from rdp_kit_client import usb as usbdev
+from rdp_kit_client import server_memory as srvmem
 from rdp_kit_client.i18n import tr
 from rdp_kit_client.names import NAME, adopt_old_config, config_dir, env, take_notice
 from rdp_kit_client.supervise import EXIT_MARK, GRACE
@@ -115,6 +117,12 @@ HIDPI_MODES = (FOLLOW_OS, PIXELS, SCALE)
 SAME_AS_DEFAULT = "Same as default"
 OWN_MODES = (SAME_AS_DEFAULT, POINTS, PIXELS, SCALE)
 SDL_HIDPI = "/sdl-hidpi"
+# a FreeRDP server's screens, picked by number (FreeRDP's SDL client, as its /help prints it:
+# "/server-screens: <n>[,<n>...][,windows]"); ",windows" shows each in a window of its own
+# (FreeRDP 20261202.21 and newer)
+SERVER_SCREENS = "/server-screens"
+SCREEN_WINDOWS = "[,windows]"
+SCREEN_WINDOWS_SINCE = "20261202.21"
 MIN_SCALE, MAX_SCALE = 50, 400
 FIELDS = {  # name -> default; everything a saved connection stores
     "client": AUTO, "host": "", "port": "", "user": "", "domain": "", "gateway": "",
@@ -126,6 +134,7 @@ FIELDS = {  # name -> default; everything a saved connection stores
     "udp": False, "extra": "", "proxy": "", "pre": "", "pre_async": False, "pre_cleanup": True,
     "pre_wait_kind": WAIT_PORT, "pre_wait": "", "pre_timeout": "", "post": "",
     "remember_password": True, "usb": "", "folders": "", "cameras": "",
+    "server_screens": "", "server_windows": False,
 }
 PLACEHOLDERS = "%h host   %p port   %u user   %L a free local port   %% a %"
 WAIT_KINDS = (WAIT_PORT, WAIT_OUTPUT, WAIT_TIME)
@@ -966,7 +975,7 @@ def split_extra(text: str) -> list[str]:
 def build_args(v: dict, password: str, values: dict | None = None,
                server_stats: bool = True, camera: bool = True, udp: bool = False,
                usb: bool = True, usbip: list[str] | None = None,
-               camera_pick: bool = True) -> list[str]:
+               camera_pick: bool = True, screens: str | None = None) -> list[str]:
     """Client arguments for the connection settings v, without the program name.
 
     values fills the placeholders in the proxy and the extra arguments. server_stats:
@@ -980,6 +989,8 @@ def build_args(v: dict, password: str, values: dict | None = None,
     udp: True for a client built with UDP, which then gets /multitransport:udp and
     +auto-reconnect when the box is ticked and /multitransport:tcp-only when it is not; any
     other client gets none of them.
+    screens: what follows /server-screens: (App._screens_arg: the saved pick, checked against
+    what the server told last time and what the client knows), None for none.
     """
     v = {**FIELDS, **v}
     args = [f"/v:{v['host'].strip()}"]
@@ -1018,6 +1029,8 @@ def build_args(v: dict, password: str, values: dict | None = None,
             args.append("/span")
     if monitors and (multimon or v["fullscreen"]):
         args.append(f"/monitors:{','.join(monitors)}")
+    if screens:
+        args.append(f"{SERVER_SCREENS}:{screens}")
     if v["gfx"] == "off":
         args.append("-gfx")
     elif v["gfx"] != "(default)":
@@ -1843,6 +1856,8 @@ class App(ttk.Frame):
         self.keyring_problem: str | None = None  # "" when passwords can be saved; None: unknown
         self.reading: set[str] = set()  # connections waiting for their saved password
         self.current: str | None = None  # the saved connection in the form; None: a new one
+        # what each server said of itself last time: codecs and screens (server_memory.py)
+        self.memory = srvmem.Memory(config_dir() / "servers.json")
         self.marks: list[tuple[ttk.Widget, set[str]]] = []  # what lights up, for which fields
         self.tab_titles: dict[ttk.Frame, str] = {}
 
@@ -2241,7 +2256,113 @@ class App(ttk.Frame):
         if keys:  # nothing rather than keys that may be wrong
             ttk.Label(f, text=tr("Show or hide them in a session: {keys}", keys=keys),
                       foreground="gray").grid(row=14, column=1, sticky="w")
+        self._screens_section(f, 15)
+        # the memory follows the connection in the form: its name, or its server
+        for var in (self.name, self.vars["host"], self.vars["port"]):
+            var.trace_add("write", lambda *_: self._memory_show())
         return f
+
+    # ---- what the server said last time (server_memory.py) -----------------
+
+    def _memory_name(self) -> str:
+        """The name the form's connection is remembered under: as Connect names it."""
+        return self.name.get().strip() or self.vars["host"].get().strip()
+
+    def _memory_show(self):
+        """The codec rows' marks and the screens, for the connection in the form."""
+        self._codecs_show()
+        self._screens_show()
+
+    def _remember(self, session: "Session", what: str, text: str):
+        """A list the server just told a session: kept for its connection, and shown when that
+        connection is the one in the form."""
+        if self.memory.remember(session.name, session.v, what, text, datetime.now()):
+            self._log(f"{session.name}: remembered what {srvmem.server_of(session.v)} said "
+                      f"of its {'codecs' if what == srvmem.CAN else 'screens'} "
+                      f"(in {self.memory.path})")
+        if session.name == self._memory_name() and \
+                srvmem.server_of(session.v) == srvmem.server_of(self._form()):
+            self._memory_show()
+
+    def _screens_section(self, f, row: int):
+        """The server's screens: a tick per screen the server told last time; the ticked ones
+        are shown (/server-screens), none ticked shows all of them as before. A hint, never a
+        block: a pick the server no longer has is left out at Connect, with a line in the log.
+        Each tick is named screen-<n>, for outside drivers."""
+        box = ttk.Frame(f)
+        self._row(f, row, tr("Server's screens"), box, "server_screens", "server_windows")
+        self.marks[-1][0].grid_configure(sticky="nw", pady=(4, 2))
+        self.screen_rows = ttk.Frame(box)
+        self.screen_rows.pack(fill="x")
+        ttk.Checkbutton(box, text=tr("Each in a window of its own"), name="screen-windows",
+                        variable=self.vars["server_windows"]).pack(anchor="w")
+        self.screens_note = ttk.Label(box, text="", foreground="gray", wraplength=460,
+                                      justify="left")
+        self.screens_note.pack(anchor="w")
+        self.vars["server_screens"].trace_add("write", lambda *_: self._screens_show())
+        self._screens_show()
+
+    def _screens_show(self):
+        """A tick per screen the server told last time, and one per picked number it did not
+        tell (left out at Connect); the note says when and what none ticked means."""
+        if not hasattr(self, "screen_rows"):
+            return  # the codec section, built first, asks before this one exists
+        for child in self.screen_rows.winfo_children():
+            child.destroy()
+        picked = srvmem.pick_numbers(self.vars["server_screens"].get())
+        told = self.memory.screens(self._memory_name(), self._form())
+        screens = told[0] if told else []
+        rows = [(sc.number, tr("{number}: {width}x{height} at {x},{y}", number=sc.number,
+                                width=sc.width, height=sc.height, x=sc.x, y=sc.y)
+                 + (" " + tr("(primary)") if sc.primary else "")) for sc in screens]
+        rows += [(n, tr("{number}: not in its list last time", number=n))
+                 for n in picked if n not in {sc.number for sc in screens}]
+        for i, (n, text) in enumerate(rows):
+            on = tk.BooleanVar(value=n in picked)
+            ttk.Checkbutton(self.screen_rows, text=text, variable=on, name=f"screen-{n}",
+                            command=lambda n=n, on=on: self._screens_tick(n, on.get())).grid(
+                row=i, column=0, sticky="w")
+        when = told[1].strftime("%Y-%m-%d") if told else ""
+        if told:
+            note = tr("What {server} said last time ({date}). None ticked: all of them. A "
+                      "screen it no longer has is left out when you connect.",
+                      server=srvmem.server_of(self._form()), date=when)
+        else:
+            note = tr("Connect once: a FreeRDP server tells its screens, and they show here. "
+                      "None ticked: all of them.")
+        self.screens_note.configure(text=note)
+
+    def _screens_tick(self, number: int, on: bool):
+        picked = [n for n in srvmem.pick_numbers(self.vars["server_screens"].get()) if n != number]
+        if on:
+            picked.append(number)
+        self.vars["server_screens"].set(",".join(map(str, sorted(picked))))
+
+    def _screens_arg(self, name: str, v: dict, client: str,
+                     log: bool = False) -> str | None:
+        """What follows /server-screens: for Connect, None for none. The saved pick, less the
+        numbers the server did not tell last time (it may have changed: a hint, never a block);
+        ",windows" only for a client that has it. log: say in the log what was left out."""
+        if not srvmem.pick_numbers(v["server_screens"]) and not v["server_windows"]:
+            return None  # all of them, in one window: as before
+        if not self._knows(client, SERVER_SCREENS):
+            if log:
+                self._log(f"{name}: {client} cannot pick the server's screens (no "
+                          f"{SERVER_SCREENS} in its help); connecting with all of them")
+            return None
+        told = self.memory.screens(name, v)
+        value, dropped, no_windows = srvmem.screens_value(
+            v["server_screens"], v["server_windows"], told[0] if told else None,
+            self._knows(client, SCREEN_WINDOWS))
+        if log and dropped:
+            self._log(f"{name}: the server had no screen {', '.join(map(str, dropped))} last "
+                      f"time ({told[1]:%Y-%m-%d}); "
+                      + ("showing all of them" if value in (None, "windows") else
+                         f"showing {value.removesuffix(',windows')}"))
+        if log and no_windows:
+            self._log(f"{name}: {client} cannot show each screen in a window of its own "
+                      f"(FreeRDP {SCREEN_WINDOWS_SINCE} and newer); one window")
+        return value
 
     def _codec_section(self, f, row: int):
         """Graphics codec: freerdp-web's list (codec_list.py). A row per video codec, ticked or
@@ -2266,6 +2387,10 @@ class App(ttk.Frame):
         self.codec_note = ttk.Label(box, text="", foreground="gray", wraplength=460,
                                     justify="left")  # under the button: a whole line to wrap in
         self.codec_note.pack(anchor="w")
+        # what the server said it can encode, last time: marks beside the rows, a hint only
+        self.codec_memory = ttk.Label(box, text="", foreground="gray", wraplength=460,
+                                      justify="left", name="codec-memory")
+        self.codec_memory.pack(anchor="w")
         # two ways only (the product owner, 2026-12-02): a list of your own is kept or the
         # session ends with the reason; Default order lets the server choose. A connection saved
         # with the old "use what it sends" opens as its list, kept like any other.
@@ -2294,6 +2419,7 @@ class App(ttk.Frame):
         self.codec_note.configure(text=notes.get(kind, ""))
         for child in self.codec_rows.winfo_children():
             child.destroy()
+        told = self.memory.abilities(self._memory_name(), self._form())
         colours = {True: "4:4:4", False: "4:2:0"}
         bits = {"auto": tr("Automatic"), "10": tr("10-bit"), "8": tr("8-bit")}
         for i, r in enumerate(rows):
@@ -2340,6 +2466,22 @@ class App(ttk.Frame):
             Tip(down, tr("Later"))
             ttk.Label(self.codec_rows, text=tr("offered") if r.on else tr("off"),
                       foreground="gray").grid(row=i, column=5, sticky="w", padx=(8, 0))
+            if told:
+                ttk.Label(self.codec_rows, text=self._codec_hint(r, told[0]),
+                          name=f"codec-{r.id}-server", foreground="gray").grid(
+                    row=i, column=6, sticky="w", padx=(8, 0))
+        self.codec_memory.configure(text=tr(
+            "Beside each codec: what {server} said it can encode, last time ({date}). A hint: "
+            "every row stays yours to choose, the server may have changed.",
+            server=srvmem.server_of(self._form()), date=told[1].strftime("%Y-%m-%d"))
+            if told else "")
+
+    def _codec_hint(self, row: codec_list.Row, abilities: list[srvmem.Ability]) -> str:
+        said, other = srvmem.codec_hint(row.id, row.i444, abilities)
+        return {"could": tr("this server could, last time"),
+                "other": tr("this server: {colour} only, last time", colour=other),
+                "off": tr("this server had it off, last time"),
+                "couldn't": tr("this server couldn't, last time")}.get(said, "")
 
     def _codecs_list(self) -> list[codec_list.Row]:
         return codec_list.rows_of(self.vars["gfx"].get())[0]
@@ -3162,7 +3304,8 @@ class App(ttk.Frame):
                               udp=self._has_udp(client) is True,
                               usb=self._has_usb(client) is True,
                               usbip=self._usbip_ids(v, client),
-                              camera_pick=self._camera_pick(client) is True)
+                              camera_pick=self._camera_pick(client) is True,
+                              screens=self._screens_arg(self._memory_name(), v, client))
         except ValueError as e:  # unbalanced quotes in the extra arguments
             return tr("error in extra arguments: {error}", error=e)
         return join_command([client, *args])
@@ -3394,8 +3537,9 @@ class App(ttk.Frame):
             usb = self._has_usb(client) is True
             usbip = self._usbip_ids(v, client)
             pick = self._camera_pick(client) is True
+            screens = self._screens_arg(name, v, client, log=True)
             args = build_args(v, password or "", values, server_stats, camera, udp, usb, usbip,
-                              camera_pick=pick)
+                              camera_pick=pick, screens=screens)
         except ValueError as e:
             messagebox.showerror(NAME, tr("{name}: extra arguments: {error}", name=name, error=e))
             return False
@@ -3404,7 +3548,7 @@ class App(ttk.Frame):
             return False
 
         shown = build_args(v, HIDDEN if password else "", values, server_stats, camera, udp, usb,
-                           usbip, camera_pick=pick)
+                           usbip, camera_pick=pick, screens=screens)
         notes = [f"started: {join_command([client, *shown])}"]
         named = shared_folders.drive_args(
             shared_folders.with_legacy(shared_folders.parse(v["folders"]), v["drive"]))[1]
@@ -3542,6 +3686,8 @@ class App(ttk.Frame):
                         self._show_decoder(session, *decoder)
                     if (hidpi := hidpi_of(line)) and session in self.sessions:
                         self._show_hidpi(session, *hidpi)
+                    if said := srvmem.read_line(line):
+                        self._remember(session, *said)
                 elif session in self.sessions:
                     index = self.sessions.index(session)
                     self.sessions.pop(index)
@@ -3795,6 +3941,7 @@ class App(ttk.Frame):
             gone = [self.saved.pop(name) for name in names if name in self.saved]
             for name in names:
                 self.passwords.pop(name, None)
+                self.memory.forget(name)  # what its server said goes with it
             if self.current in names:  # gone: the form must not look like it is still saved
                 self.current = None
                 self._fill("", {}, "")

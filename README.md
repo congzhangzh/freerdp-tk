@@ -37,6 +37,8 @@ come along on the first start ([where the old ones stay](#where-things-are-kept)
 Pick one under *Display → Graphics codec* and the client offers only that one; *(default)* lets the server choose.
 *Show live stats* shows which codec runs.
 
+**What the server said, last time.** A FreeRDP server (the kit's, FreeRDP 20261202.20 and newer) tells the client what it can encode and which screens it has. RDP Kit Client keeps the last of each per saved connection (`servers.json` beside the saved connections, with the server's host and port and the date), and *Display* shows it: beside each codec row, whether this server could encode it last time; under *Server's screens*, a tick per screen. Tick the ones to show (`/server-screens`; none ticked shows them all) and *Each in a window of its own* for a window per screen (FreeRDP 20261202.21 and newer). It is a hint, never a block: every codec stays yours to choose, and a ticked screen the server no longer has is left out when you connect, with a line in the log. The first connection fills it in; another server under the same name starts afresh.
+
 ## The other side
 
 [rdp-release-kit](https://github.com/congzhangzh/rdp-release-kit) is the all-in-one: the same FreeRDP as a shadow

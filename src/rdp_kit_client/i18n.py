@@ -514,6 +514,30 @@ TEXTS = {
             "这个窗口的 Tk 画不出中文和日文（它没有 Xft）。请改用系统自带的 Python 启动客户端：uvx --python /usr/bin/python3 rdp-kit-client（需要软件包 {package}：{command}）。",
         "(default)": "（默认）",
         "off": "关闭",
+        "Server's screens":
+            '服务器的屏幕',
+        'Each in a window of its own':
+            '每个屏幕一个窗口',
+        '{number}: {width}x{height} at {x},{y}':
+            '{number}：{width}x{height}，位于 {x},{y}',
+        '(primary)':
+            '（主屏幕）',
+        '{number}: not in its list last time':
+            '{number}：上次不在它的列表里',
+        'What {server} said last time ({date}). None ticked: all of them. A screen it no longer has is left out when you connect.':
+            '{server} 上次（{date}）说的。一个都不勾：全部屏幕。它已没有的屏幕，连接时会略去。',
+        'Connect once: a FreeRDP server tells its screens, and they show here. None ticked: all of them.':
+            '先连接一次：FreeRDP 服务器会告知它的屏幕，屏幕就显示在这里。一个都不勾：全部屏幕。',
+        'Beside each codec: what {server} said it can encode, last time ({date}). A hint: every row stays yours to choose, the server may have changed.':
+            '每个编解码器旁边：{server} 上次（{date}）说它能编码什么。只是提示：每一行仍由你选，服务器可能已经变了。',
+        'this server could, last time':
+            '上次这台服务器可以',
+        'this server: {colour} only, last time':
+            '上次这台服务器：只有 {colour}',
+        'this server had it off, last time':
+            '上次这台服务器关掉了它',
+        "this server couldn't, last time":
+            '上次这台服务器不行',
     },
     "ja": {
         "freerdp-tk is now rdp-kit-client. This command still works; next time, run rdp-kit-client.":
@@ -867,6 +891,30 @@ TEXTS = {
             "このウィンドウの Tk は中国語や日本語を描けません（Xft がありません）。代わりにシステムの Python でクライアントを起動してください：uvx --python /usr/bin/python3 rdp-kit-client（パッケージ {package} が必要です：{command}）。",
         "(default)": "（既定）",
         "off": "オフ",
+        "Server's screens":
+            'サーバーの画面',
+        'Each in a window of its own':
+            '画面ごとに別のウィンドウ',
+        '{number}: {width}x{height} at {x},{y}':
+            '{number}: {width}x{height}（{x},{y}）',
+        '(primary)':
+            '（プライマリ）',
+        '{number}: not in its list last time':
+            '{number}: 前回は一覧になし',
+        'What {server} said last time ({date}). None ticked: all of them. A screen it no longer has is left out when you connect.':
+            '{server} が前回（{date}）伝えた内容です。何もチェックしなければ全画面。もうない画面は接続時に外されます。',
+        'Connect once: a FreeRDP server tells its screens, and they show here. None ticked: all of them.':
+            '一度接続してください。FreeRDP サーバーが画面を伝え、ここに表示されます。何もチェックしなければ全画面。',
+        'Beside each codec: what {server} said it can encode, last time ({date}). A hint: every row stays yours to choose, the server may have changed.':
+            '各コーデックの横に、{server} が前回（{date}）エンコードできると伝えた内容。ヒントです。どの行も自由に選べます。サーバーが変わったかもしれません。',
+        'this server could, last time':
+            '前回このサーバーは対応',
+        'this server: {colour} only, last time':
+            '前回このサーバー: {colour} のみ',
+        'this server had it off, last time':
+            '前回このサーバーではオフ',
+        "this server couldn't, last time":
+            '前回このサーバーは非対応',
     },
     "fr": {
         "freerdp-tk is now rdp-kit-client. This command still works; next time, run rdp-kit-client.":
@@ -1221,5 +1269,29 @@ TEXTS = {
             "Le Tk de cette fenêtre ne sait pas dessiner le chinois ni le japonais (il n'a pas Xft). Lancez plutôt le client avec le Python du système : uvx --python /usr/bin/python3 rdp-kit-client (il faut le paquet {package} : {command}).",
         "(default)": "(par défaut)",
         "off": "désactivé",
+        "Server's screens":
+            'Écrans du serveur',
+        'Each in a window of its own':
+            'Chacun dans sa propre fenêtre',
+        '{number}: {width}x{height} at {x},{y}':
+            '{number} : {width}x{height} en {x},{y}',
+        '(primary)':
+            '(principal)',
+        '{number}: not in its list last time':
+            '{number} : absent de sa liste la dernière fois',
+        'What {server} said last time ({date}). None ticked: all of them. A screen it no longer has is left out when you connect.':
+            "Ce que {server} a dit la dernière fois ({date}). Aucun coché : tous. Un écran qu'il n'a plus est laissé de côté à la connexion.",
+        'Connect once: a FreeRDP server tells its screens, and they show here. None ticked: all of them.':
+            "Connectez-vous une fois : un serveur FreeRDP indique ses écrans, et ils s'affichent ici. Aucun coché : tous.",
+        'Beside each codec: what {server} said it can encode, last time ({date}). A hint: every row stays yours to choose, the server may have changed.':
+            'À côté de chaque codec : ce que {server} a dit savoir encoder, la dernière fois ({date}). Une indication : chaque ligne reste à votre choix, le serveur a pu changer.',
+        'this server could, last time':
+            'ce serveur savait, la dernière fois',
+        'this server: {colour} only, last time':
+            'ce serveur : {colour} seulement, la dernière fois',
+        'this server had it off, last time':
+            "ce serveur l'avait désactivé, la dernière fois",
+        "this server couldn't, last time":
+            'ce serveur ne savait pas, la dernière fois',
     },
 }

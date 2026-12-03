@@ -19,7 +19,8 @@ from keyring.errors import PasswordDeleteError
 # $FAKE_255=said, it says a line first. /codec-list prints $FAKE_DECODERS (none by
 # default); $FAKE_NO_CODEC_FIRST: a client from before /codec-first, $FAKE_NO_HIDPI one
 # from before /sdl-hidpi, $FAKE_NO_STRICT one from before /gfx-codec-strict and HEVC's bit
-# depth. $FAKE_SAY is a
+# depth, $FAKE_NO_SERVER_SCREENS one from before /server-screens, $FAKE_NO_SCREEN_WINDOWS one
+# from before its ",windows". $FAKE_SAY is a
 # line it says once connected, and $FAKE_STAY the seconds it then stays. $FAKE_SLOW: the
 # seconds it takes to answer /version, /help, /codec-list and /list:monitor.
 FAKE_CLIENT = """
@@ -62,6 +63,10 @@ if sys.argv[1:] == ["/help"]:  # FreeRDP 3's; $FAKE_NO_STATS: no overlay, $FAKE_
         print("    +gfx-codec-strict                 Enable Ends the session rather than ")
     if not os.environ.get("FAKE_NO_CAMERA_LIST") and not os.environ.get("FAKE_NO_CAMERA"):
         print("Camera Redirection, only the cameras named (ids from /list:camera):")
+    if not os.environ.get("FAKE_NO_SERVER_SCREENS"):
+        # as FreeRDP prints it (20261202.21; before it, without "[,windows]": $FAKE_NO_SCREEN_WINDOWS)
+        print("    /server-screens: <n>[,<n>...]"
+              + ("" if os.environ.get("FAKE_NO_SCREEN_WINDOWS") else "[,windows]"))
     if not os.environ.get("FAKE_NO_STATS"):
         print("    +sdl-info                         Enable the stats and info overlay")
         if not os.environ.get("FAKE_NO_ASTATS"):  # a client from before the server's rows
