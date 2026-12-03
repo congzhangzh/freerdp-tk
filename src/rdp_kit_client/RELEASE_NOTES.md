@@ -5,6 +5,12 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
+## Unreleased
+
+- The server's memory also works at a quiet Log level (WARN, ERROR, FATAL, OFF): the window asks FreeRDP for just the
+  two lines it reads (`/log-filters:com.freerdp.channels.astats.client:INFO`, merged with your own `/log-filters`;
+  your own entry for that tag wins).
+
 ## 20261203.2
 
 - Under the hood: the bundled client is FreeRDP 20261202.21 (rdp-release-kit 20261203.2).
