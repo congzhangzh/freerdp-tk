@@ -489,42 +489,6 @@ def test_udp_is_read_from_buildconfig(said, has):
     assert app.built_with_udp(said) is has
 
 
-def test_quic_only_when_ticked_and_built_with_it():
-    """Off by default. A client built with QUIC gets /quic (the default port, UDP 3387) when
-    the box is ticked and nothing when it is not (TCP, as before: no tcp-only counterpart); a
-    client without QUIC never gets it, ticked or not."""
-    assert app.FIELDS["quic"] is False
-    assert "/quic" not in build_args({"host": "h"}, "")
-    assert "/quic" not in build_args({"host": "h", "quic": True}, "")
-    assert "/quic" not in build_args({"host": "h"}, "", quic=True)
-    ticked = build_args({"host": "h", "quic": True}, "", quic=True)
-    assert [a for a in ticked if a.startswith("/quic")] == ["/quic"]
-
-
-def test_quic_and_udp_are_independent():
-    """Both may be ticked: FreeRDP declines RDP-UDP on a QUIC connection and applies it when
-    it fell back to TCP. QUIC does not change what the UDP box sends, nor UDP what QUIC sends."""
-    both = build_args({"host": "h", "quic": True, "udp": True}, "", udp=True, quic=True)
-    assert "/quic" in both and multitransport(both) == ["/multitransport:udp"]
-    quic_only = build_args({"host": "h", "quic": True}, "", udp=True, quic=True)
-    assert "/quic" in quic_only and multitransport(quic_only) == ["/multitransport:tcp-only"]
-    assert "+auto-reconnect" not in quic_only
-    udp_only = build_args({"host": "h", "udp": True}, "", udp=True, quic=True)
-    assert "/quic" not in udp_only and multitransport(udp_only) == ["/multitransport:udp"]
-
-
-@pytest.mark.parametrize("said, has", [
-    ("Build configuration: WITH_GFX_AV1=ON WITH_RDPEUDP=ON WITH_QUIC=ON", True),
-    ("Build configuration: WITH_QUIC=ON WITH_RDPEUDP=ON WITH_RDPEUDP_DEFAULT=OFF", True),
-    ("Build configuration: WITH_GFX_AV1=ON WITH_QUIC=OFF", False),
-    ("Build configuration: WITH_RDPEUDP=ON WITH_RDPEUDP_DEFAULT=OFF", False),  # UDP, no QUIC
-    ("Build configuration: WITH_GFX_AV1=ON", False),
-    (None, None),  # no answer
-])
-def test_quic_is_read_from_buildconfig(said, has):
-    assert app.built_with_quic(said) is has
-
-
 @pytest.mark.parametrize("said, has", [
     ("Build configuration: WITH_FFMPEG=ON CHANNEL_RDPECAM=ON CHANNEL_RDPECAM_CLIENT=ON", True),
     ("Build configuration: WITH_FFMPEG=ON CHANNEL_RDPECAM_CLIENT=OFF", False),

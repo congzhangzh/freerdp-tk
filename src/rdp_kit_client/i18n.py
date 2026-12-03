@@ -408,11 +408,6 @@ TEXTS = {
             "在 Wi-Fi 或远距离连接时可能更流畅。它需要直接连接，不能经过 SSH：同一个网络，或者你自己的网状网络。Windows 自带的远程桌面提供它，用 --udp 安装的我们的 Linux 服务器也提供。如果 UDP 断了，客户端会改用 TCP 重新连接，你的桌面保持原样。",
         "This client was built without UDP, so it always uses TCP.":
             "这个客户端构建时没有包含 UDP，所以始终使用 TCP。",
-        "Use QUIC when the server offers it": "服务器支持时使用 QUIC",
-        "Can be faster on Wi-Fi or long distances. It needs a direct connection, not SSH: the same network, or your own mesh. Only our Linux server installed with --enable-quic offers it, not Windows' own Remote Desktop. When QUIC gets no answer (also the first time, while the server starts your session), the client connects over TCP by itself.":
-            "在 Wi-Fi 或远距离连接时可能更快。它需要直接连接，不能经过 SSH：同一个网络，或者你自己的网状网络。只有用 --enable-quic 安装的我们的 Linux 服务器提供它，Windows 自带的远程桌面不提供。如果 QUIC 没有回应（第一次连接、服务器还在启动你的会话时也是如此），客户端会自动改用 TCP 连接。",
-        "This client was built without QUIC, so it connects over TCP.":
-            "这个客户端构建时没有包含 QUIC，所以使用 TCP 连接。",
         "Extra arguments": "额外参数",
         "e.g.  {example}": "例如  {example}",
         # Before / after
@@ -791,11 +786,6 @@ TEXTS = {
             "Wi-Fiや遠距離の接続で、より滑らかになることがあります。SSH経由ではなく、直接の接続が必要です(同じネットワーク、または自分のメッシュ)。対応しているのは、Windows自身のリモートデスクトップと、--udp付きでインストールした私たちのLinuxサーバーです。UDPが切れると、クライアントはTCPで再接続し、デスクトップはそのまま残ります。",
         "This client was built without UDP, so it always uses TCP.":
             "このクライアントはUDPなしでビルドされているため、常にTCPを使います。",
-        "Use QUIC when the server offers it": "サーバーが対応していればQUICを使う",
-        "Can be faster on Wi-Fi or long distances. It needs a direct connection, not SSH: the same network, or your own mesh. Only our Linux server installed with --enable-quic offers it, not Windows' own Remote Desktop. When QUIC gets no answer (also the first time, while the server starts your session), the client connects over TCP by itself.":
-            "Wi-Fiや遠距離の接続で、より速くなることがあります。SSH経由ではなく、直接の接続が必要です(同じネットワーク、または自分のメッシュ)。対応しているのは、--enable-quic付きでインストールした私たちのLinuxサーバーだけで、Windows自身のリモートデスクトップは対応していません。QUICで応答がないとき(サーバーがセッションを起動している最初の接続も同じです)、クライアントは自動的にTCPで接続します。",
-        "This client was built without QUIC, so it connects over TCP.":
-            "このクライアントはQUICなしでビルドされているため、TCPで接続します。",
         "Extra arguments": "追加の引数",
         "e.g.  {example}": "例:  {example}",
         "Before connecting": "接続前に実行",
@@ -1173,11 +1163,6 @@ TEXTS = {
             "Peut être plus fluide en Wi-Fi ou sur de longues distances. Il faut une connexion directe, pas SSH : le même réseau, ou votre propre maillage. Le Bureau à distance de Windows le propose, ainsi que notre serveur Linux installé avec --udp. Si l'UDP tombe, le client se reconnecte en TCP ; votre bureau reste tel quel.",
         "This client was built without UDP, so it always uses TCP.":
             "Ce client a été compilé sans UDP : il utilise toujours le TCP.",
-        "Use QUIC when the server offers it": "Utiliser QUIC si le serveur le propose",
-        "Can be faster on Wi-Fi or long distances. It needs a direct connection, not SSH: the same network, or your own mesh. Only our Linux server installed with --enable-quic offers it, not Windows' own Remote Desktop. When QUIC gets no answer (also the first time, while the server starts your session), the client connects over TCP by itself.":
-            "Peut être plus rapide en Wi-Fi ou sur de longues distances. Il faut une connexion directe, pas SSH : le même réseau, ou votre propre maillage. Seul notre serveur Linux installé avec --enable-quic le propose, pas le Bureau à distance de Windows. Si QUIC ne répond pas (y compris la première fois, pendant que le serveur démarre votre session), le client se connecte en TCP de lui-même.",
-        "This client was built without QUIC, so it connects over TCP.":
-            "Ce client a été compilé sans QUIC : il se connecte en TCP.",
         "Extra arguments": "Arguments supplémentaires",
         "e.g.  {example}": "p. ex.  {example}",
         "Before connecting": "Avant la connexion",
