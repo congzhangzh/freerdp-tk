@@ -1,10 +1,10 @@
 # The FreeRDP SDL clients that the wheels carry: rdp-release-kit's portable
 # builds, by file name and SHA-256. Bump it with scripts/bundle_client.py --pin.
 
-# release 20261203.9
-# freerdp 20261203.9
-b0f704fb62d50a051a52cb47a98f0187a1ecc270982e62b0eda8f7e3503a82a4  sdl3-freerdp-20261203.9-linux-aarch64.tar.xz
-bb5fb629fc5094253fa1763e19556459aefb43af350fc104192385d91435c9cc  sdl3-freerdp-20261203.9-linux-x86_64.tar.xz
-eff0a35a8dbf2062699bc48140be13d0e861c356ba99b47b31d4c3d49cde8adb  sdl3-freerdp-20261203.9-macos-arm64.tar.xz
-49b855e1617ab8578cc84950c6cfb5fb4603f720e27d11c597b12f67c9916faa  sdl3-freerdp-20261203.9-windows-aarch64.zip
-4a1bdd87811d81f783127ac27ce5adae3bce4e6adc24196b785f6b610dc9073d  sdl3-freerdp-20261203.9-windows-x86_64.zip
+# release 20261203.10
+# freerdp 20261203.10
+9576fa275a323db99788b37859dfd418519c8b1ef2060f1300328480e5d29f7b  sdl3-freerdp-20261203.10-linux-aarch64.tar.xz
+15384069eef46256df0048fdbaff4d8876d908aab99958e15cef17e9d436be07  sdl3-freerdp-20261203.10-linux-x86_64.tar.xz
+e8b8f268c8b3e031dfca1864b9c1e2d996a7f1b00395d853935ff600c2287312  sdl3-freerdp-20261203.10-macos-arm64.tar.xz
+8ea4eaa8c4bd1f8c0e98e9de2260b17ce956291fb43d90f4561e85b7d4341245  sdl3-freerdp-20261203.10-windows-aarch64.zip
+e833771fbf2679193e15adc0eda46389e2b2d6e2efcb7ab1cc7193164959409d  sdl3-freerdp-20261203.10-windows-x86_64.zip
