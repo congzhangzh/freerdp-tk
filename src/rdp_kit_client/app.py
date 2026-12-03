@@ -394,6 +394,37 @@ def built_with_quic(buildconfig: str | None) -> bool | None:
     return None if buildconfig is None else QUIC_BUILT in buildconfig.split()
 
 
+# a before command that runs ssh (the "Fill in: SSH tunnel" one, an ssh -L of your own)
+SSH_COMMAND = re.compile(r"(?:^|[\s;&|(/\\\"'])ssh(?:\.exe)?(?=\s|$|[\"'])", re.IGNORECASE)
+
+
+def quic_blocked(v: dict) -> str | None:
+    """Why this connection cannot take QUIC, None when it can: QUIC is UDP, which no SSH
+    tunnel carries, and FreeRDP never tries it through a proxy. The line under the box."""
+    if SSH_COMMAND.search(v.get("pre", "")):
+        return tr("QUIC needs a direct connection; this one goes through SSH.")
+    if v.get("proxy", "").strip():
+        return tr("QUIC needs a direct connection; this one goes through a proxy.")
+    return None
+
+
+# FreeRDP 20261203.8 and newer say how the connection went (libfreerdp/core/transport.c)
+QUIC_CONNECTED = re.compile(r"connected over QUIC \((UDP [^)]*)\)")
+QUIC_NO_ANSWER = re.compile(r"over TCP: QUIC got no answer at (\S+) in ([\d.]+) s")
+
+
+def transport_of(line: str) -> tuple[bool, str, str] | None:
+    """What a client log line says of the transport, as (QUIC, where, seconds): "connected
+    over QUIC (UDP 192.0.2.5:3387, BBRv3)" is (True, "UDP 192.0.2.5:3387, BBRv3", ""); "over
+    TCP: QUIC got no answer at 192.0.2.5:3387 in 5.0 s (…)" is (False, "192.0.2.5:3387",
+    "5.0"). None for any other line."""
+    if said := QUIC_CONNECTED.search(line):
+        return True, said[1], ""
+    if said := QUIC_NO_ANSWER.search(line):
+        return False, said[1], said[2]
+    return None
+
+
 def has_stats(client: str) -> bool | None:
     """Whether the client draws the stats overlay: its /help lists +sdl-info.
     None when it cannot be told."""
@@ -1667,6 +1698,7 @@ class Session:
         self.wait_began = 0.0
         self.code: int | None = None  # the client's exit code
         self.decoding = ""  # the kind of video decoder it says it runs, once it says so
+        self.transport = ""  # QUIC, or TCP when QUIC was asked and got no answer (it says so)
         self.hidpi: dict[str, tuple[str, str]] = {}  # display id -> (mode, the rest), as said
         self.no_server_rows = False  # live stats, but the client has no +astats
         self.no_camera = False  # the camera ticked, but the client has no camera channel
@@ -2040,6 +2072,11 @@ class App(ttk.Frame):
         # the camera ticked, but the client cannot share one: said here, not left silent
         self.camera_note = ttk.Label(left, text="", wraplength=200, justify="left")
         self.camera_note.pack(anchor="w", fill="x")
+        # QUIC asked: whether the newest session that said so got it, or TCP and why (never a
+        # silent fallback)
+        self.transport_note = ttk.Label(left, text="", wraplength=200, justify="left")
+        self.transport_note.pack(anchor="w", fill="x")
+        self.transport_session = None
         panes.add(left, weight=0)
         right = ttk.Frame(panes)
         ttk.Label(right, text=tr("Log")).pack(anchor="w")
@@ -3202,6 +3239,9 @@ class App(ttk.Frame):
         self.quic_note = ttk.Label(f, text=quic_line(True), foreground="gray", wraplength=420,
                                    justify="left")
         self.quic_note.grid(row=6, column=1, sticky="w")
+        # an SSH tunnel or a proxy in Before/after: no QUIC through it (quic_blocked)
+        for key in ("pre", "proxy"):
+            self.vars[key].trace_add("write", lambda *_: self._udp_state())
         return f
 
     def _udp_state(self, background: bool = False):
@@ -3235,8 +3275,9 @@ class App(ttk.Frame):
         self.udp_box.configure(state="disabled" if without else "normal")
         self.udp_note.configure(text=udp_line(not without))
         without = client is not None and self._has_quic(client) is False
-        self.quic_box.configure(state="disabled" if without else "normal")
-        self.quic_note.configure(text=quic_line(not without))
+        blocked = None if without else quic_blocked(self._form())
+        self.quic_box.configure(state="disabled" if without or blocked else "normal")
+        self.quic_note.configure(text=blocked or quic_line(not without))
 
     def _hooks_tab(self, parent):
         f = self._grid(parent)
@@ -3382,7 +3423,7 @@ class App(ttk.Frame):
                               usbip=self._usbip_ids(v, client),
                               camera_pick=self._camera_pick(client) is True,
                               screens=self._screens_arg(self._memory_name(), v, client),
-                              quic=self._has_quic(client) is True)
+                              quic=self._has_quic(client) is True and not quic_blocked(v))
         except ValueError as e:  # unbalanced quotes in the extra arguments
             return tr("error in extra arguments: {error}", error=e)
         return join_command([client, *args])
@@ -3540,6 +3581,8 @@ class App(ttk.Frame):
                       "/buildconfig); connecting without /quic")
         elif v["quic"] and self._has_quic(client) is False:
             self._log(f"{name}: {client} was built without QUIC; connecting over TCP")
+        elif v["quic"] and (blocked := quic_blocked(v)):
+            self._log(f"{name}: {blocked} Connecting over TCP")
         if v["stats"] and not self._knows(client, SERVER_STATS_ARG):
             # the overlay without the server's rows: the client would stop on the argument
             self._log(f"{name}: {client} has no {SERVER_STATS_ARG} (FreeRDP 20261121.5 and "
@@ -3616,7 +3659,7 @@ class App(ttk.Frame):
             has_camera = self._has_camera(client)
             camera = has_camera is True
             udp = self._has_udp(client) is True
-            quic = self._has_quic(client) is True
+            quic = self._has_quic(client) is True and not quic_blocked(v)
             usb = self._has_usb(client) is True
             usbip = self._usbip_ids(v, client)
             pick = self._camera_pick(client) is True
@@ -3769,6 +3812,8 @@ class App(ttk.Frame):
                         self._show_decoder(session, *decoder)
                     if (hidpi := hidpi_of(line)) and session in self.sessions:
                         self._show_hidpi(session, *hidpi)
+                    if (transport := transport_of(line)) and session in self.sessions:
+                        self._show_transport(session, *transport)
                     if said := srvmem.read_line(line):
                         self._remember(session, *said)
                 elif session in self.sessions:
@@ -3787,6 +3832,9 @@ class App(ttk.Frame):
                     if self.hidpi_session is session:
                         self.hidpi_session = None
                         self.hidpi_live.configure(text="")
+                    if self.transport_session is session:
+                        self.transport_session = None
+                        self.transport_note.configure(text="")
                     if session.code in BAD_PASSWORD and not session.stopping:
                         self.after_idle(self._rejected, session)
                     elif session.code in REFUSED_LOGIN and not session.stopping:
@@ -3807,6 +3855,19 @@ class App(ttk.Frame):
             text=tr("{session}: hardware decoding on {gpu}", session=session.label, gpu=name)
             if hardware else
             tr("{session}: software decoding ({decoder})", session=session.label, decoder=name))
+
+    def _show_transport(self, session: Session, quic: bool, where: str, seconds: str):
+        """QUIC or TCP beside the session in Running, and the whole of it under the list: the
+        user asked for QUIC, so a fallback to TCP is said, with why."""
+        session.transport = "QUIC" if quic else tr("TCP (no QUIC answer)")
+        self._relabel(session)
+        self.transport_session = session
+        self.transport_note.configure(text=tr(
+            "{session}: connected over QUIC ({detail})", session=session.label, detail=where)
+            if quic else tr(
+            "{session}: over TCP: QUIC got no answer at {where} in {seconds} s. A first "
+            "connection starts the server's QUIC: the next one can use it.",
+            session=session.label, where=where, seconds=seconds))
 
     def _show_hidpi(self, session: Session, display: str, mode: str, rest: str):
         """The live view of HiDPI: each monitor's mode beside the session in Running (one
@@ -3830,7 +3891,7 @@ class App(ttk.Frame):
         picked = index in self.running_list.curselection()
         self.running_list.delete(index)
         self.running_list.insert(index, f" {GLYPHS['dot']} ".join(
-            part for part in (session.label, session.decoding, hidpi,
+            part for part in (session.label, session.transport, session.decoding, hidpi,
                               tr("no server rows") if session.no_server_rows else "",
                               tr("no camera") if session.no_camera else "") if part))
         if picked:

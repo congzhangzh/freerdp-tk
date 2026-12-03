@@ -1564,3 +1564,59 @@ def test_mac_a_held_device_runs_the_connection_as_administrator(make_ui, fake_cl
     assert askpass.stat().st_mode & 0o777 == 0o700
     pump(ui, lambda: "USB: this connection runs as administrator (sudo) for Ultra" in
          log_text(ui))  # the session's notes come through its queue
+
+
+@pytest.mark.parametrize("said, word, note", [
+    ("connected over QUIC (UDP 192.0.2.5:3387, BBRv3)", "QUIC",
+     "connected over QUIC (UDP 192.0.2.5:3387, BBRv3)"),
+    (("over TCP: QUIC got no answer at 192.0.2.5:3387 in 5.0 s (a first connection starts the "
+      "server's QUIC: the next one can use it)"), "TCP (no QUIC answer)",
+     ("over TCP: QUIC got no answer at 192.0.2.5:3387 in 5.0 s. A first connection starts the "
+      "server's QUIC: the next one can use it.")),
+])
+def test_running_says_quic_or_tcp_and_why(make_ui, fake_client, monkeypatch, said, word, note):
+    """QUIC asked: the client's own line on how it connected beside the session in Running, and
+    the whole of it under the list (never a silent fallback); gone with the session."""
+    monkeypatch.setenv("FAKE_SAY", f"[INFO][com.freerdp.core.transport] - [transport_connect_quic]: {said}")
+    monkeypatch.setenv("FAKE_STAY", "3")
+    ui = make_ui()
+    assert ui._launch("lab", {"host": "rdp.example.com"}, "s3cret!") is True
+    session = ui.sessions[0]
+    pump(ui, lambda: ui.transport_note.cget("text"))
+    from rdp_kit_client import app
+    assert ui.running_list.get(0) == f"{session.label} {app.GLYPHS['dot']} {word}"
+    assert ui.transport_note.cget("text") == f"{session.label}: {note}"
+    pump(ui, lambda: not ui.sessions)
+    assert ui.transport_note.cget("text") == ""
+
+
+def test_the_quic_box_is_disabled_through_ssh(make_ui, fake_client, monkeypatch):
+    """An SSH tunnel in Before/after (or a proxy): UDP doesn't pass it, so the box is shown
+    disabled with the line that says why, the client gets no /quic and the log says so; taking
+    the tunnel out gives the box back."""
+    monkeypatch.setenv("FAKE_QUIC", "1")
+    ui = make_ui()
+    box = quic_box(ui)
+    ui.tabs.select(box.master.tab_page)
+    pump(ui, lambda: ui._has_quic(ui._resolve_client(ui.vars["client"].get())) is True)
+    assert str(box.cget("state")) == "normal"
+    ui.vars["pre"].set("ssh -N -L 13389:rdp.lan:3389 jump")
+    ui.root.update()
+    assert str(box.cget("state")) == "disabled"
+    assert ui.quic_note.cget("text") == "QUIC needs a direct connection; this one goes through SSH."
+    ui.vars["quic"].set(True)
+    assert "/quic" not in ui.preview.get("1.0", "end").split()
+    ui.vars["pre"].set("")
+    ui.vars["proxy"].set("http://proxy.lan:3128")
+    ui.root.update()
+    assert ui.quic_note.cget("text") == "QUIC needs a direct connection; this one goes through a proxy."
+    ui.vars["proxy"].set("")
+    ui.root.update()
+    assert str(box.cget("state")) == "normal" and ui.quic_note.cget("text").startswith("Can be faster")
+    # a saved connection with the box ticked: no /quic, and the log says why (the before command
+    # reads as ssh, and runs nothing: no real tunnel is opened here)
+    v = {"host": "rdp.example.com", "quic": True, "pre": "true ssh -N -L 13389:rdp.lan:3389 jump"}
+    assert ui._launch("tunnel", v, "s3cret!") is True
+    pump(ui, fake_client.exists)
+    assert not [a for a in sent(fake_client) if a.startswith("/quic")]
+    assert "QUIC needs a direct connection; this one goes through SSH. Connecting over TCP" in log_text(ui)

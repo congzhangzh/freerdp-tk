@@ -413,6 +413,16 @@ TEXTS = {
             "在 Wi-Fi 或远距离连接时可能更快。它需要直接连接，不能经过 SSH：同一个网络，或者你自己的网状网络。只有用 --enable-quic 安装的我们的 Linux 服务器提供它，Windows 自带的远程桌面不提供。如果 QUIC 没有回应（第一次连接、服务器还在启动你的会话时也是如此），客户端会自动改用 TCP 连接。",
         "This client was built without QUIC, so it connects over TCP.":
             "这个客户端构建时没有包含 QUIC，所以使用 TCP 连接。",
+        "QUIC needs a direct connection; this one goes through SSH.":
+            "QUIC 需要直接连接；这个连接经过 SSH。",
+        "QUIC needs a direct connection; this one goes through a proxy.":
+            "QUIC 需要直接连接；这个连接经过代理。",
+        "TCP (no QUIC answer)":
+            "TCP（QUIC 无回应）",
+        "{session}: connected over QUIC ({detail})":
+            "{session}：已通过 QUIC 连接（{detail}）",
+        "{session}: over TCP: QUIC got no answer at {where} in {seconds} s. A first connection starts the server's QUIC: the next one can use it.":
+            "{session}：使用 TCP：QUIC 在 {where} 上 {seconds} 秒内没有回应。第一次连接会启动服务器的 QUIC，下一次连接就能用上它。",
         "Extra arguments": "额外参数",
         "e.g.  {example}": "例如  {example}",
         # Before / after
@@ -796,6 +806,16 @@ TEXTS = {
             "Wi-Fiや遠距離の接続で、より速くなることがあります。SSH経由ではなく、直接の接続が必要です(同じネットワーク、または自分のメッシュ)。対応しているのは、--enable-quic付きでインストールした私たちのLinuxサーバーだけで、Windows自身のリモートデスクトップは対応していません。QUICで応答がないとき(サーバーがセッションを起動している最初の接続も同じです)、クライアントは自動的にTCPで接続します。",
         "This client was built without QUIC, so it connects over TCP.":
             "このクライアントはQUICなしでビルドされているため、TCPで接続します。",
+        "QUIC needs a direct connection; this one goes through SSH.":
+            "QUICには直接の接続が必要です。この接続はSSHを経由します。",
+        "QUIC needs a direct connection; this one goes through a proxy.":
+            "QUICには直接の接続が必要です。この接続はプロキシを経由します。",
+        "TCP (no QUIC answer)":
+            "TCP(QUICの応答なし)",
+        "{session}: connected over QUIC ({detail})":
+            "{session}: QUICで接続しました({detail})",
+        "{session}: over TCP: QUIC got no answer at {where} in {seconds} s. A first connection starts the server's QUIC: the next one can use it.":
+            "{session}: TCPで接続: {where} のQUICは {seconds} 秒以内に応答しませんでした。最初の接続がサーバーのQUICを起動するので、次の接続から使えます。",
         "Extra arguments": "追加の引数",
         "e.g.  {example}": "例:  {example}",
         "Before connecting": "接続前に実行",
@@ -1178,6 +1198,16 @@ TEXTS = {
             "Peut être plus rapide en Wi-Fi ou sur de longues distances. Il faut une connexion directe, pas SSH : le même réseau, ou votre propre maillage. Seul notre serveur Linux installé avec --enable-quic le propose, pas le Bureau à distance de Windows. Si QUIC ne répond pas (y compris la première fois, pendant que le serveur démarre votre session), le client se connecte en TCP de lui-même.",
         "This client was built without QUIC, so it connects over TCP.":
             "Ce client a été compilé sans QUIC : il se connecte en TCP.",
+        "QUIC needs a direct connection; this one goes through SSH.":
+            "QUIC demande une connexion directe ; celle-ci passe par SSH.",
+        "QUIC needs a direct connection; this one goes through a proxy.":
+            "QUIC demande une connexion directe ; celle-ci passe par un proxy.",
+        "TCP (no QUIC answer)":
+            "TCP (pas de réponse QUIC)",
+        "{session}: connected over QUIC ({detail})":
+            "{session} : connecté en QUIC ({detail})",
+        "{session}: over TCP: QUIC got no answer at {where} in {seconds} s. A first connection starts the server's QUIC: the next one can use it.":
+            "{session} : en TCP : QUIC n’a pas eu de réponse sur {where} en {seconds} s. Une première connexion démarre le QUIC du serveur : la suivante peut l’utiliser.",
         "Extra arguments": "Arguments supplémentaires",
         "e.g.  {example}": "p. ex.  {example}",
         "Before connecting": "Avant la connexion",

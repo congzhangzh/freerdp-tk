@@ -11,7 +11,11 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
   the client tries RDP over QUIC first (`/quic`, UDP 3387), which can be faster on Wi-Fi or over long distances,
   and connects over TCP by itself when QUIC gets no answer. Only our own Linux server offers it (installed with
   `rdp-kit-server install --enable-quic`), not Windows' own Remote Desktop, and only on a direct connection, not
-  through SSH. With a client built without QUIC, the box is shown disabled.
+  through SSH: with an SSH tunnel or a proxy in Before/after, the box is shown disabled and says so, as it is for a
+  client built without QUIC. Running says how each session connected, "QUIC" or "TCP (no QUIC answer)", and the
+  line under it says where and why: a first connection starts the server's QUIC, so the next one can use it. QUIC
+  sends with BBR, which keeps the picture smooth on a lossy link but takes most of a slow link shared with others'
+  downloads; `/quic-cc:cubic` in Extra arguments leaves them room.
 - The server's memory also works at a quiet Log level (WARN, ERROR, FATAL, OFF): the window asks FreeRDP for just the
   two lines it reads (`/log-filters:com.freerdp.channels.astats.client:INFO`, merged with your own `/log-filters`;
   your own entry for that tag wins).
