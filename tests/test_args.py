@@ -570,3 +570,37 @@ def test_the_filter_merges_with_the_users(extra, filters):
     assert [a for a in args if a.startswith("/log-filters")] == filters
     if "/scale:140" in extra:
         assert "/scale:140" in args  # the rest of theirs stays
+
+
+@pytest.mark.parametrize("v, why", [
+    ({}, None),
+    ({"pre": "ssh -N -D 127.0.0.1:%L -o ExitOnForwardFailure=yes -o BatchMode=yes me@jump",
+      "proxy": "socks5://127.0.0.1:%L"}, "SSH"),  # what "Fill in: SSH tunnel" writes
+    ({"pre": "ssh -N -L 13389:rdp.lan:3389 jump"}, "SSH"),  # a tunnel of one's own
+    ({"pre": "/usr/bin/ssh -N -L 13389:rdp.lan:3389 jump"}, "SSH"),
+    ({"pre": "C:\\Windows\\System32\\OpenSSH\\ssh.exe -N -L 13389:rdp.lan:3389 jump"}, "SSH"),
+    ({"pre": "wg-quick up lab; sleep 1"}, None),  # a VPN: direct, QUIC can pass
+    ({"pre": "sshuttle -r jump 0/0"}, None),  # not ssh itself (sshuttle carries TCP only, but
+                                              # it is not what this asks)
+    ({"proxy": "http://proxy.lan:3128"}, "a proxy"),  # FreeRDP never tries QUIC through one
+    ({"proxy": "   "}, None),
+])
+def test_quic_is_blocked_through_ssh_or_a_proxy(v, why):
+    said = app.quic_blocked(v)
+    if why is None:
+        assert said is None
+    else:
+        assert said == f"QUIC needs a direct connection; this one goes through {why}."
+
+
+@pytest.mark.parametrize("line, said", [
+    (("[09:15:51:123] [INFO][com.freerdp.core.transport] - [transport_connect_quic]: connected over QUIC "
+      "(UDP 192.0.2.5:3387, BBRv3)"), (True, "UDP 192.0.2.5:3387, BBRv3", "")),
+    (("[INFO][com.freerdp.core.transport] - [transport_connect_quic]: over TCP: QUIC got no answer at "
+      "192.0.2.5:3387 in 5.0 s (a first connection starts the server's QUIC: the next one can use it)"),
+     (False, "192.0.2.5:3387", "5.0")),
+    ("[INFO][com.freerdp.core.quic] - [quic_client_connect]: QUIC: no answer from 192.0.2.5:3387", None),
+    ("[INFO][com.freerdp.codec.av1] - [av1_init]: AV1 decoder: dav1d (software)", None),
+])
+def test_the_transport_is_read_from_the_clients_line(line, said):
+    assert app.transport_of(line) == said
