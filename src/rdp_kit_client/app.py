@@ -160,8 +160,8 @@ FIELDS = {  # name -> default; everything a saved connection stores
     "decoding": HARDWARE_FIRST, "gpu": ANY_GPU, "hidpi": FOLLOW_OS, "hidpi_scale": "150",
     "hidpi_monitors": "", "stats": False, "clipboard": True, "sound": True,
     "microphone": False, "camera": False, "home_drive": False, "drive": "", "log_level": "(default)",
-    "udp": False, "extra": "", "proxy": "", "pre": "", "pre_async": False, "pre_cleanup": True,
-    "pre_wait_kind": WAIT_PORT, "pre_wait": "", "pre_timeout": "", "post": "",
+    "udp": False, "quic": False, "extra": "", "proxy": "", "pre": "", "pre_async": False,
+    "pre_cleanup": True, "pre_wait_kind": WAIT_PORT, "pre_wait": "", "pre_timeout": "", "post": "",
     "remember_password": True, "usb": "", "folders": "", "cameras": "",
     "server_screens": "", "server_windows": False,
 }
@@ -324,6 +324,16 @@ SERVER_STATS_ARG = "+astats"
 UDP_ARG, TCP_ONLY_ARG = "/multitransport:udp", "/multitransport:tcp-only"
 UDP_RECONNECT_ARG = "+auto-reconnect"
 UDP_BUILT = "WITH_RDPEUDP=ON"
+# RDP over QUIC, the kit's own transport (FreeRDP to FreeRDP only, our fork since 20261203.8):
+# offered by the kit's Linux host after `rdp-kit-server install --enable-quic` (UDP 3387), never
+# by Windows' own Remote Desktop. A client built with it (/buildconfig lists WITH_QUIC=ON) given
+# /quic tries QUIC first and falls back to TCP by itself when nothing answers; the session
+# manager starts the user's server on the first TCP connection, so that one may go over TCP.
+# Ticked: /quic (the default port); unticked: nothing, TCP as before (no tcp-only counterpart).
+# A client without QUIC gets no /quic, and the box is shown disabled. Independent of UDP:
+# FreeRDP declines RDP-UDP on a QUIC connection and applies it when it fell back to TCP.
+QUIC_ARG = "/quic"
+QUIC_BUILT = "WITH_QUIC=ON"
 CAMERA_POLL_MS = 3000  # the camera list, asked again while on screen (as the USB list)
 
 
@@ -366,6 +376,22 @@ def udp_line(built: bool) -> str:
 def built_with_udp(buildconfig: str | None) -> bool | None:
     """Whether a /buildconfig lists UDP (WITH_RDPEUDP=ON); None when there is none."""
     return None if buildconfig is None else UDP_BUILT in buildconfig.split()
+
+
+def quic_line(built: bool) -> str:
+    """The line under the QUIC box: its help, or why it is disabled."""
+    if built:
+        return tr("Can be faster on Wi-Fi or long distances. It needs a direct connection, not SSH: "
+                  "the same network, or your own mesh. Only our Linux server installed with "
+                  "--enable-quic offers it, not Windows' own Remote Desktop. When QUIC gets no "
+                  "answer (also the first time, while the server starts your session), the "
+                  "client connects over TCP by itself.")
+    return tr("This client was built without QUIC, so it connects over TCP.")
+
+
+def built_with_quic(buildconfig: str | None) -> bool | None:
+    """Whether a /buildconfig lists QUIC (WITH_QUIC=ON); None when there is none."""
+    return None if buildconfig is None else QUIC_BUILT in buildconfig.split()
 
 
 def has_stats(client: str) -> bool | None:
@@ -1004,7 +1030,8 @@ def split_extra(text: str) -> list[str]:
 def build_args(v: dict, password: str, values: dict | None = None,
                server_stats: bool = True, camera: bool = True, udp: bool = False,
                usb: bool = True, usbip: list[str] | None = None,
-               camera_pick: bool = True, screens: str | None = None) -> list[str]:
+               camera_pick: bool = True, screens: str | None = None,
+               quic: bool = False) -> list[str]:
     """Client arguments for the connection settings v, without the program name.
 
     values fills the placeholders in the proxy and the extra arguments. server_stats:
@@ -1018,6 +1045,8 @@ def build_args(v: dict, password: str, values: dict | None = None,
     udp: True for a client built with UDP, which then gets /multitransport:udp and
     +auto-reconnect when the box is ticked and /multitransport:tcp-only when it is not; any
     other client gets none of them.
+    quic: True for a client built with QUIC, which then gets /quic when the box is ticked
+    (nothing when it is not: TCP); any other client never gets it.
     screens: what follows /server-screens: (App._screens_arg: the saved pick, checked against
     what the server told last time and what the client knows), None for none.
     """
@@ -1038,6 +1067,8 @@ def build_args(v: dict, password: str, values: dict | None = None,
     args.append(f"/cert:{v['cert']}")
     if udp:
         args += [UDP_ARG, UDP_RECONNECT_ARG] if v["udp"] else [TCP_ONLY_ARG]
+    if quic and v["quic"]:
+        args.append(QUIC_ARG)
     if v["fullscreen"]:
         args.append("/f")
     elif v["size"].strip():
@@ -3163,13 +3194,21 @@ class App(ttk.Frame):
         self.udp_note = ttk.Label(f, text=udp_line(True), foreground="gray", wraplength=420,
                                   justify="left")
         self.udp_note.grid(row=4, column=1, sticky="w")
+        # QUIC, off by default: disabled for a client built without it (_udp_state, as UDP)
+        self.quic_box = ttk.Checkbutton(f, text=tr("Use QUIC when the server offers it"),
+                                        variable=self.vars["quic"])
+        self.quic_box.grid(row=5, column=0, columnspan=2, sticky="w", pady=(8, 2))
+        self.marks.append((self.quic_box, {"quic"}))
+        self.quic_note = ttk.Label(f, text=quic_line(True), foreground="gray", wraplength=420,
+                                   justify="left")
+        self.quic_note.grid(row=6, column=1, sticky="w")
         return f
 
     def _udp_state(self, background: bool = False):
-        """The UDP box for the chosen client: disabled, with a line that says why, when its
-        /buildconfig lists no UDP; enabled with the help line otherwise (also while its build
-        is unknown). In the background (Advanced shown) a client not asked yet is asked on
-        another thread, and the box follows its answer."""
+        """The UDP and QUIC boxes for the chosen client: each disabled, with a line that says
+        why, when its /buildconfig lists no UDP (no QUIC); enabled with the help line otherwise
+        (also while its build is unknown). In the background (Advanced shown) a client not
+        asked yet is asked on another thread, and the boxes follow its answer."""
         client = self._resolve_client(self.vars["client"].get())
         if client and client not in self.buildconfigs and background \
                 and client not in self.asking_builds:
@@ -3195,6 +3234,9 @@ class App(ttk.Frame):
         without = client is not None and self._has_udp(client) is False
         self.udp_box.configure(state="disabled" if without else "normal")
         self.udp_note.configure(text=udp_line(not without))
+        without = client is not None and self._has_quic(client) is False
+        self.quic_box.configure(state="disabled" if without else "normal")
+        self.quic_note.configure(text=quic_line(not without))
 
     def _hooks_tab(self, parent):
         f = self._grid(parent)
@@ -3321,6 +3363,11 @@ class App(ttk.Frame):
         value there)."""
         return built_with_udp(self.buildconfigs.get(client))
 
+    def _has_quic(self, client: str) -> bool | None:
+        """Whether the client was built with QUIC, by its /buildconfig; None when that could
+        not be read (it then gets no /quic: a client without QUIC stops on it)."""
+        return built_with_quic(self.buildconfigs.get(client))
+
     def _command_text(self) -> str:
         v = self._form()
         client = self._resolve_client(v["client"]) or tr("<no client found>")
@@ -3334,7 +3381,8 @@ class App(ttk.Frame):
                               usb=self._has_usb(client) is True,
                               usbip=self._usbip_ids(v, client),
                               camera_pick=self._camera_pick(client) is True,
-                              screens=self._screens_arg(self._memory_name(), v, client))
+                              screens=self._screens_arg(self._memory_name(), v, client),
+                              quic=self._has_quic(client) is True)
         except ValueError as e:  # unbalanced quotes in the extra arguments
             return tr("error in extra arguments: {error}", error=e)
         return join_command([client, *args])
@@ -3487,6 +3535,11 @@ class App(ttk.Frame):
                       "/buildconfig); connecting without /multitransport")
         elif v["udp"] and self._has_udp(client) is False:
             self._log(f"{name}: {client} was built without UDP; connecting over TCP")
+        if v["quic"] and self._has_quic(client) is None:
+            self._log(f"{name}: could not tell whether {client} has QUIC (no answer to "
+                      "/buildconfig); connecting without /quic")
+        elif v["quic"] and self._has_quic(client) is False:
+            self._log(f"{name}: {client} was built without QUIC; connecting over TCP")
         if v["stats"] and not self._knows(client, SERVER_STATS_ARG):
             # the overlay without the server's rows: the client would stop on the argument
             self._log(f"{name}: {client} has no {SERVER_STATS_ARG} (FreeRDP 20261121.5 and "
@@ -3563,12 +3616,13 @@ class App(ttk.Frame):
             has_camera = self._has_camera(client)
             camera = has_camera is True
             udp = self._has_udp(client) is True
+            quic = self._has_quic(client) is True
             usb = self._has_usb(client) is True
             usbip = self._usbip_ids(v, client)
             pick = self._camera_pick(client) is True
             screens = self._screens_arg(name, v, client, log=True)
             args = build_args(v, password or "", values, server_stats, camera, udp, usb, usbip,
-                              camera_pick=pick, screens=screens)
+                              camera_pick=pick, screens=screens, quic=quic)
         except ValueError as e:
             messagebox.showerror(NAME, tr("{name}: extra arguments: {error}", name=name, error=e))
             return False
@@ -3577,7 +3631,7 @@ class App(ttk.Frame):
             return False
 
         shown = build_args(v, HIDDEN if password else "", values, server_stats, camera, udp, usb,
-                           usbip, camera_pick=pick, screens=screens)
+                           usbip, camera_pick=pick, screens=screens, quic=quic)
         notes = [f"started: {join_command([client, *shown])}"]
         named = shared_folders.drive_args(
             shared_folders.with_legacy(shared_folders.parse(v["folders"]), v["drive"]))[1]

@@ -7,6 +7,11 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 
 ## Unreleased
 
+- **New: "Use QUIC when the server offers it"** (Advanced tab, off by default, saved per connection). Ticked,
+  the client tries RDP over QUIC first (`/quic`, UDP 3387), which can be faster on Wi-Fi or over long distances,
+  and connects over TCP by itself when QUIC gets no answer. Only our own Linux server offers it (installed with
+  `rdp-kit-server install --enable-quic`), not Windows' own Remote Desktop, and only on a direct connection, not
+  through SSH. With a client built without QUIC, the box is shown disabled.
 - The server's memory also works at a quiet Log level (WARN, ERROR, FATAL, OFF): the window asks FreeRDP for just the
   two lines it reads (`/log-filters:com.freerdp.channels.astats.client:INFO`, merged with your own `/log-filters`;
   your own entry for that tag wins).
