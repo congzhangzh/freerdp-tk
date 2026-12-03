@@ -5,7 +5,7 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
-## Unreleased
+## 20261203.1
 
 - The Display tab remembers what each server said last time: its codecs ("this server could, last time",
   "4:2:0 only", "had it off", "couldn't", with the date) and its screens, with a tick per screen and "Each in a
