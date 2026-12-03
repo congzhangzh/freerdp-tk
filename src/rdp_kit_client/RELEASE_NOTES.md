@@ -7,6 +7,11 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 
 ## Unreleased
 
+- The Display tab remembers what each server said last time: its codecs ("this server could, last time",
+  "4:2:0 only", "had it off", "couldn't", with the date) and its screens, with a tick per screen and "Each in a
+  window of its own" (`/server-screens:1,3,windows`). The memory is only a hint: every codec stays choosable, and a
+  ticked screen the server no longer had is dropped with a line in the log. It needs the server to tell (the kit's
+  FreeRDP shadow server from 20261203.1) and a log level of INFO or lower (the default).
 - Under the hood: the bundled client is FreeRDP 20261202.20 (rdp-release-kit 20261203.1).
 
 ## 20261202.8
