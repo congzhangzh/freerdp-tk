@@ -10,7 +10,7 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 - The server's memory also works at a quiet Log level (WARN, ERROR, FATAL, OFF): the window asks FreeRDP for just the
   two lines it reads (`/log-filters:com.freerdp.channels.astats.client:INFO`, merged with your own `/log-filters`;
   your own entry for that tag wins).
-- Under the hood: the bundled client is FreeRDP 20261203.6 (rdp-release-kit 20261203.6).
+- Under the hood: the bundled client is FreeRDP 20261203.8 (rdp-release-kit 20261203.8).
 
 ## 20261203.2
 
