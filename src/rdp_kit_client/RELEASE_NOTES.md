@@ -21,6 +21,7 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 - When QUIC got no answer, the line under Running no longer promises QUIC next time: if it was the first connection
   since the server started, the next one can use it; otherwise the server doesn't offer QUIC there (Windows' own
   Remote Desktop, a firewall, or a server installed without `--enable-quic`), and its doctor shows it.
+- Under the hood: the bundled client is FreeRDP 20261203.13 (rdp-release-kit 20261204.2).
 
 ## 20261203.3
 
