@@ -86,22 +86,27 @@ LOG_LEVELS = ["(default)", "OFF", "FATAL", "ERROR", "WARN", "INFO", "DEBUG", "TR
 # 2026-12-03: "tools do it")
 QUIET_LEVELS = ("WARN", "ERROR", "FATAL", "OFF")
 MEMORY_LOG_TAG = "com.freerdp.channels.astats.client"
+TRANSPORT_LOG_TAG = "com.freerdp.core.transport"  # "connected over QUIC" / "over TCP: QUIC got no answer"
+KEPT_LOG_TAGS = (MEMORY_LOG_TAG, TRANSPORT_LOG_TAG)
 LOG_FILTERS = "/log-filters:"
 
 
 def memory_log_filters(level: str, extra: list[str]) -> list[str]:
-    """The extra arguments, with the statistics channel's INFO lines kept at a quiet Log
-    level: its filter added to the last /log-filters given (FreeRDP's
-    <tag>:<level>[,<tag>:<level>...]), or one of its own; nothing when the level is not quiet
-    or the user's filters already name the tag."""
+    """The extra arguments, with the INFO lines the window reads kept at a quiet Log level (the
+    statistics channel's, for the server's memory, and the transport's, for QUIC or TCP): their
+    filters added to the last /log-filters given (FreeRDP's <tag>:<level>[,<tag>:<level>...]),
+    or one of its own; nothing when the level is not quiet. A tag the user's filters already
+    name keeps their level."""
     if level not in QUIET_LEVELS:
         return extra
-    entry = f"{MEMORY_LOG_TAG}:INFO"
     given = [i for i, a in enumerate(extra) if a.lower().startswith(LOG_FILTERS)]
+    named = set()
     for i in given:
-        tags = [e.rsplit(":", 1)[0].strip() for e in extra[i][len(LOG_FILTERS):].split(",")]
-        if MEMORY_LOG_TAG in tags:
-            return extra  # theirs wins
+        named.update(e.rsplit(":", 1)[0].strip() for e in extra[i][len(LOG_FILTERS):].split(","))
+    entries = [f"{tag}:INFO" for tag in KEPT_LOG_TAGS if tag not in named]
+    if not entries:
+        return extra  # theirs win
+    entry = ",".join(entries)
     if not given:
         return [*extra, LOG_FILTERS + entry]
     out = list(extra)
@@ -109,6 +114,8 @@ def memory_log_filters(level: str, extra: list[str]) -> list[str]:
     value = out[last][len(LOG_FILTERS):].rstrip(",")
     out[last] = out[last][:len(LOG_FILTERS)] + (f"{value},{entry}" if value else entry)
     return out
+
+
 HIDDEN = "********"
 CHANGED = "#c2410c"  # readable on the light and the dark themes
 # The few characters outside ASCII that the window shows. A Tk built
@@ -3865,8 +3872,9 @@ class App(ttk.Frame):
         self.transport_note.configure(text=tr(
             "{session}: connected over QUIC ({detail})", session=session.label, detail=where)
             if quic else tr(
-            "{session}: over TCP: QUIC got no answer at {where} in {seconds} s. A first "
-            "connection starts the server's QUIC: the next one can use it.",
+            "{session}: over TCP: QUIC got no answer at {where} in {seconds} s. If this was the "
+            "first connection since the server started, the next one can use QUIC; otherwise the "
+            "server doesn't offer QUIC here (its doctor shows it).",
             session=session.label, where=where, seconds=seconds))
 
     def _show_hidpi(self, session: Session, display: str, mode: str, rest: str):

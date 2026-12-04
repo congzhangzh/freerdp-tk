@@ -534,15 +534,19 @@ def test_the_camera_channel_is_read_from_buildconfig(said, has):
     assert (app.CAMERA_BUILT in said) is has
 
 
-# A quiet Log level still lets the statistics channel's INFO lines through ("server can:",
-# "server screens:"), which the server memory reads (the product owner, 2026-12-03)
+# A quiet Log level still lets the INFO lines the window reads through: the statistics channel's
+# ("server can:", "server screens:"), which the server memory reads (the product owner,
+# 2026-12-03), and the transport's ("connected over QUIC", "over TCP: QUIC got no answer"),
+# which Running reads (the product owner's QUIC check, F1)
 TAG = "com.freerdp.channels.astats.client"
+TRANSPORT = "com.freerdp.core.transport"
+BOTH = f"{TAG}:INFO,{TRANSPORT}:INFO"
 
 
 @pytest.mark.parametrize("level", ["WARN", "ERROR", "FATAL", "OFF"])
-def test_a_quiet_log_level_keeps_the_server_memory_lines(level):
+def test_a_quiet_log_level_keeps_the_lines_the_window_reads(level):
     args = build_args({"host": "h", "log_level": level}, "")
-    assert args[-2:] == [f"/log-level:{level}", f"/log-filters:{TAG}:INFO"]
+    assert args[-2:] == [f"/log-level:{level}", f"/log-filters:{BOTH}"]
 
 
 @pytest.mark.parametrize("level", ["(default)", "INFO", "DEBUG", "TRACE"])
@@ -553,17 +557,20 @@ def test_other_log_levels_add_no_filter(level):
 
 @pytest.mark.parametrize("extra, filters", [
     # merged into the user's own, once, after their entries
-    ("/log-filters:com.freerdp.core:DEBUG", [f"/log-filters:com.freerdp.core:DEBUG,{TAG}:INFO"]),
-    ("/log-filters:a:WARN,b:ERROR, /scale:140", [f"/log-filters:a:WARN,b:ERROR,{TAG}:INFO"]),
+    ("/log-filters:com.freerdp.core:DEBUG", [f"/log-filters:com.freerdp.core:DEBUG,{BOTH}"]),
+    ("/log-filters:a:WARN,b:ERROR, /scale:140", [f"/log-filters:a:WARN,b:ERROR,{BOTH}"]),
     # two of theirs: into the last
     ("/log-filters:a:WARN /log-filters:b:ERROR",
-     ["/log-filters:a:WARN", f"/log-filters:b:ERROR,{TAG}:INFO"]),
-    # their own entry for the tag wins, whatever its level
-    (f"/log-filters:{TAG}:OFF", [f"/log-filters:{TAG}:OFF"]),
+     ["/log-filters:a:WARN", f"/log-filters:b:ERROR,{BOTH}"]),
+    # their own entry for a tag wins, whatever its level; the other tag is still added
+    (f"/log-filters:{TAG}:OFF", [f"/log-filters:{TAG}:OFF,{TRANSPORT}:INFO"]),
     (f"/log-filters:a:WARN /log-filters:{TAG}:TRACE,b:INFO",
-     ["/log-filters:a:WARN", f"/log-filters:{TAG}:TRACE,b:INFO"]),
+     ["/log-filters:a:WARN", f"/log-filters:{TAG}:TRACE,b:INFO,{TRANSPORT}:INFO"]),
+    (f"/log-filters:{TRANSPORT}:WARN", [f"/log-filters:{TRANSPORT}:WARN,{TAG}:INFO"]),
+    # both named by them: nothing added
+    (f"/log-filters:{TAG}:OFF,{TRANSPORT}:ERROR", [f"/log-filters:{TAG}:OFF,{TRANSPORT}:ERROR"]),
     # an empty value of theirs
-    ("/log-filters:", [f"/log-filters:{TAG}:INFO"]),
+    ("/log-filters:", [f"/log-filters:{BOTH}"]),
 ])
 def test_the_filter_merges_with_the_users(extra, filters):
     args = build_args({"host": "h", "log_level": "WARN", "extra": extra}, "")
@@ -597,7 +604,8 @@ def test_quic_is_blocked_through_ssh_or_a_proxy(v, why):
     (("[09:15:51:123] [INFO][com.freerdp.core.transport] - [transport_connect_quic]: connected over QUIC "
       "(UDP 192.0.2.5:3387, BBRv3)"), (True, "UDP 192.0.2.5:3387, BBRv3", "")),
     (("[INFO][com.freerdp.core.transport] - [transport_connect_quic]: over TCP: QUIC got no answer at "
-      "192.0.2.5:3387 in 5.0 s (a first connection starts the server's QUIC: the next one can use it)"),
+      "192.0.2.5:3387 in 5.0 s (if this was the first connection since the server started, the next one can use "
+      "QUIC; otherwise the server doesn't offer QUIC here)"),
      (False, "192.0.2.5:3387", "5.0")),
     ("[INFO][com.freerdp.core.quic] - [quic_client_connect]: QUIC: no answer from 192.0.2.5:3387", None),
     ("[INFO][com.freerdp.codec.av1] - [av1_init]: AV1 decoder: dav1d (software)", None),

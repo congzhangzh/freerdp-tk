@@ -1569,10 +1569,12 @@ def test_mac_a_held_device_runs_the_connection_as_administrator(make_ui, fake_cl
 @pytest.mark.parametrize("said, word, note", [
     ("connected over QUIC (UDP 192.0.2.5:3387, BBRv3)", "QUIC",
      "connected over QUIC (UDP 192.0.2.5:3387, BBRv3)"),
-    (("over TCP: QUIC got no answer at 192.0.2.5:3387 in 5.0 s (a first connection starts the "
-      "server's QUIC: the next one can use it)"), "TCP (no QUIC answer)",
-     ("over TCP: QUIC got no answer at 192.0.2.5:3387 in 5.0 s. A first connection starts the "
-      "server's QUIC: the next one can use it.")),
+    (("over TCP: QUIC got no answer at 192.0.2.5:3387 in 5.0 s (if this was the first connection "
+      "since the server started, the next one can use QUIC; otherwise the server doesn't offer it here)"),
+     "TCP (no QUIC answer)",
+     ("over TCP: QUIC got no answer at 192.0.2.5:3387 in 5.0 s. If this was the first connection since "
+      "the server started, the next one can use QUIC; otherwise the server doesn't offer QUIC here (its "
+      "doctor shows it).")),
 ])
 def test_running_says_quic_or_tcp_and_why(make_ui, fake_client, monkeypatch, said, word, note):
     """QUIC asked: the client's own line on how it connected beside the session in Running, and

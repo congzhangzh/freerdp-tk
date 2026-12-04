@@ -421,8 +421,8 @@ TEXTS = {
             "TCP（QUIC 无回应）",
         "{session}: connected over QUIC ({detail})":
             "{session}：已通过 QUIC 连接（{detail}）",
-        "{session}: over TCP: QUIC got no answer at {where} in {seconds} s. A first connection starts the server's QUIC: the next one can use it.":
-            "{session}：使用 TCP：QUIC 在 {where} 上 {seconds} 秒内没有回应。第一次连接会启动服务器的 QUIC，下一次连接就能用上它。",
+        "{session}: over TCP: QUIC got no answer at {where} in {seconds} s. If this was the first connection since the server started, the next one can use QUIC; otherwise the server doesn't offer QUIC here (its doctor shows it).":
+            "{session}：使用 TCP：QUIC 在 {where} 上 {seconds} 秒内没有回应。如果这是服务器启动后的第一次连接，下一次就能用 QUIC；否则这里的服务器不提供 QUIC（它的 doctor 会显示）。",
         "Extra arguments": "额外参数",
         "e.g.  {example}": "例如  {example}",
         # Before / after
@@ -814,8 +814,8 @@ TEXTS = {
             "TCP(QUICの応答なし)",
         "{session}: connected over QUIC ({detail})":
             "{session}: QUICで接続しました({detail})",
-        "{session}: over TCP: QUIC got no answer at {where} in {seconds} s. A first connection starts the server's QUIC: the next one can use it.":
-            "{session}: TCPで接続: {where} のQUICは {seconds} 秒以内に応答しませんでした。最初の接続がサーバーのQUICを起動するので、次の接続から使えます。",
+        "{session}: over TCP: QUIC got no answer at {where} in {seconds} s. If this was the first connection since the server started, the next one can use QUIC; otherwise the server doesn't offer QUIC here (its doctor shows it).":
+            "{session}: TCPで接続: {where} のQUICは {seconds} 秒以内に応答しませんでした。サーバーの起動後最初の接続なら、次の接続からQUICを使えます。そうでなければ、ここのサーバーはQUICを提供していません(doctorで確認できます)。",
         "Extra arguments": "追加の引数",
         "e.g.  {example}": "例:  {example}",
         "Before connecting": "接続前に実行",
@@ -1206,8 +1206,8 @@ TEXTS = {
             "TCP (pas de réponse QUIC)",
         "{session}: connected over QUIC ({detail})":
             "{session} : connecté en QUIC ({detail})",
-        "{session}: over TCP: QUIC got no answer at {where} in {seconds} s. A first connection starts the server's QUIC: the next one can use it.":
-            "{session} : en TCP : QUIC n’a pas eu de réponse sur {where} en {seconds} s. Une première connexion démarre le QUIC du serveur : la suivante peut l’utiliser.",
+        "{session}: over TCP: QUIC got no answer at {where} in {seconds} s. If this was the first connection since the server started, the next one can use QUIC; otherwise the server doesn't offer QUIC here (its doctor shows it).":
+            "{session} : en TCP : QUIC n’a pas eu de réponse sur {where} en {seconds} s. Si c’était la première connexion depuis le démarrage du serveur, la suivante peut utiliser QUIC ; sinon, le serveur n’offre pas QUIC ici (son doctor le montre).",
         "Extra arguments": "Arguments supplémentaires",
         "e.g.  {example}": "p. ex.  {example}",
         "Before connecting": "Avant la connexion",

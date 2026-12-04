@@ -13,6 +13,15 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
 
 - Under the hood: the bundled client is FreeRDP 20261203.10 (rdp-release-kit 20261203.10).
 
+## Unreleased
+
+- At a quiet Log level (WARN, ERROR, FATAL, OFF) the window also keeps FreeRDP's transport line, so Running says
+  QUIC or TCP there too (`com.freerdp.core.transport:INFO` beside the statistics channel's; your own entry for a tag
+  wins). Before, a quiet level showed no transport at all (the product owner's check).
+- When QUIC got no answer, the line under Running no longer promises QUIC next time: if it was the first connection
+  since the server started, the next one can use it; otherwise the server doesn't offer QUIC there (Windows' own
+  Remote Desktop, a firewall, or a server installed without `--enable-quic`), and its doctor shows it.
+
 ## 20261203.3
 
 - **New: "Use QUIC when the server offers it"** (Advanced tab, off by default, saved per connection). Ticked,
