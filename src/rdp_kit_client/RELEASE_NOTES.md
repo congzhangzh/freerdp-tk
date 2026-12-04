@@ -5,15 +5,7 @@ Before a tag, rename "Unreleased" to that version: a release without its section
 before anything is published. The window shows these notes under *About*.
 Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, with the date.
 
-## 20261203.5
-
-- Under the hood: the bundled client is FreeRDP 20261203.11 (rdp-release-kit 20261203.11).
-
-## 20261203.4
-
-- Under the hood: the bundled client is FreeRDP 20261203.10 (rdp-release-kit 20261203.10).
-
-## Unreleased
+## 20261204.1
 
 - At a quiet Log level (WARN, ERROR, FATAL, OFF) the window also keeps FreeRDP's transport line, so Running says
   QUIC or TCP there too (`com.freerdp.core.transport:INFO` beside the statistics channel's; your own entry for a tag
@@ -22,6 +14,10 @@ Releases before 2026-11-07 had `0.x` tags; their sections keep those versions, w
   since the server started, the next one can use it; otherwise the server doesn't offer QUIC there (Windows' own
   Remote Desktop, a firewall, or a server installed without `--enable-quic`), and its doctor shows it.
 - Under the hood: the bundled client is FreeRDP 20261203.13 (rdp-release-kit 20261204.2).
+
+## 20261203.4
+
+- Under the hood: the bundled client is FreeRDP 20261203.10 (rdp-release-kit 20261203.10).
 
 ## 20261203.3
 
